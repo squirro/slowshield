@@ -25,9 +25,9 @@ RUN /usr/local/bin/build-rootfs.sh
 # ---- go: the official Go toolchain for the build platform, and the build module -------------------
 FROM --platform=${BUILDPLATFORM} ${AL2023} AS go
 ARG BUILDARCH
-ARG GO_VERSION=1.26.10
-ARG GO_SHA256_AMD64=ccfe7ae822d2c2f41f4fe7c956199967a4dac22d0ee0d2b2bfdb440aab3b20c5
-ARG GO_SHA256_ARM64=3f4227ce7b206a513e794f1393adb473a07b46e94d18bd15d1c684bbb7319797
+ARG GO_VERSION=1.26.12
+ARG GO_SHA256_AMD64=625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f
+ARG GO_SHA256_ARM64=f9d17b1a3568a74cf5ff519f43de64dd6b90460fb0fc875324b3df8aba991428
 RUN dnf -y -q install --setopt=install_weak_deps=False tar gzip && dnf -q clean all
 RUN set -eu; \
     case "${BUILDARCH}" in \
@@ -79,7 +79,7 @@ FROM caddy-${BUILD_CACHE} AS caddy
 # ---- assemble: binary, config and checks on the target platform -----------------------------------
 FROM ${AL2023} AS assemble
 # Keep in step with github.com/caddyserver/caddy/v2 in build/go.mod (bump_caddy.py does both).
-ARG CADDY_VERSION=2.11.7
+ARG CADDY_VERSION=2.11.9
 COPY --from=caddy /out/caddy /out/usr/bin/caddy
 COPY --from=caddy /out/LICENSE /out/usr/share/licenses/caddy/LICENSE
 RUN set -eu; \
@@ -102,7 +102,7 @@ RUN chown -R 65532:65532 /out/config /out/var/log/caddy \
     done
 
 FROM scratch
-ARG CADDY_VERSION=2.11.7
+ARG CADDY_VERSION=2.11.9
 ARG SLOWSHIELD_VERSION=dev
 ARG SLOWSHIELD_GIT_SHA=unknown
 COPY --from=rootfs /rootfs/ /

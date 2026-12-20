@@ -190,3 +190,37 @@ async def test_an_unusable_key_in_the_jwks_is_skipped(tmp_path: Path) -> None:
     only_weak = _provider(tmp_path, {DISCOVERY: (200, _doc()), certs: (200, {"keys": [weak_jwk]})})
     with pytest.raises(OidcError, match="can't be used"):
         await only_weak.check_id_token(token, "n")
+
+
+@pytest.mark.parametrize(
+    "times",
+    [
+        {"exp": float("nan")},
+        {"exp": float("inf")},
+        {"iat": float("nan")},
+        {"iat": float("-inf")},
+        {"nbf": float("nan")},
+        {"exp": True},
+        {"iat": "1000000"},
+    ],
+)
+async def test_id_token_times_must_be_finite_numbers(tmp_path: Path, times: dict[str, Any]) -> None:
+    # NaN and Infinity compare false with everything, so without a check of their own they pass a time check.
+    key = jose.new_key("rsa")
+    claims = {"iss": ISS, "sub": "alice", "aud": "slowshield", "exp": 1_000_300, "iat": 1_000_000, "nonce": "n"}
+    certs = ("GET", f"{ISS}/certs")
+    p = _provider(tmp_path, {DISCOVERY: (200, _doc()), certs: (200, {"keys": [jose.ClientKey(key).public_jwk()]})})
+    assert (await p.check_id_token(_rs256(key, claims), "n"))["sub"] == "alice"
+    with pytest.raises(OidcError):
+        await p.check_id_token(_rs256(key, {**claims, **times}), "n")
+
+
+def test_numeric_dates() -> None:
+    assert jose.is_numeric_date(0) and jose.is_numeric_date(1_000_000.5)
+    for bad in (float("nan"), float("inf"), True, None, "1", [1]):
+        assert not jose.is_numeric_date(bad), bad
+    with pytest.raises(ValueError, match="NaN is not JSON"):
+        jose.strict_json('{"exp": NaN}')
+    with pytest.raises(ValueError, match="Infinity is not JSON"):
+        jose.strict_json('{"exp": -Infinity}')
+    assert jose.strict_json('{"exp": 1.5}') == {"exp": 1.5}

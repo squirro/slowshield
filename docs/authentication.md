@@ -334,14 +334,16 @@ and tamper checks also still apply when a fast-tracked version is served, so an 
 it as before.
 
 Every step, with its message, is in the Activity log, and the package page shows the history. A fast-track applies
-on the instance it was made on within seconds (every worker).
+on the instance it was made on within seconds (every worker). A revoke applies on every worker from its next request.
 
 On a shield wall, fast-tracks are made on the leader, and its followers release those versions too. They come with
 the leader's signed policy: a new fast-track loosens the policy, so a follower waits out the hour's hold-down before
-applying it, and a revoked one stops there at once. The follower's floor (`SLOWSHIELD_SHIELDWALL_MIN_DELAY_DAYS`)
-doesn't hold a fast-track back, as it is one version decided with a reason. A follower that shouldn't take them sets
-`SLOWSHIELD_SHIELDWALL_FAST_TRACKS=off`. A follower's own UI offers no fast-tracks; its Fast-tracks page lists the
-leader's.
+applying it. A revoked one tightens it, so it stops with the follower's next policy sync: within a few seconds for a
+connected follower, and as soon as it reaches the leader again for one that can't. Fast-tracks in a follower's own
+database (from when it ran on its own or led a wall) never apply. The follower's floor
+(`SLOWSHIELD_SHIELDWALL_MIN_DELAY_DAYS`) doesn't hold a fast-track back, as it is one version decided with a reason. A
+follower that shouldn't take them sets `SLOWSHIELD_SHIELDWALL_FAST_TRACKS=off`. A follower's own UI offers no
+fast-tracks; its Fast-tracks page lists the leader's.
 
 ## Pages, records and commands
 

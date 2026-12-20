@@ -559,3 +559,47 @@ password_hash = "{HASH}"
     pw = await start_app(extra, scheme="https", data_dir=tmp_path / "data")
     assert pw.rows("SELECT count(*) FROM ui_sessions") == [(0,)]  # no recheck would ever look at it again
     assert "Sign out" not in (await run.client.get("/ui/")).text
+
+
+async def test_a_failed_sign_in_in_another_tab_keeps_the_session(start_auth: Callable[..., Any]) -> None:
+    run = await start_auth()
+    await sign_in(run)
+    idp(run, bad="wrong_nonce")
+    r = await sign_in(run)  # another tab: refused
+    assert r.status_code == 403
+    assert run.rows("SELECT count(*) FROM ui_sessions") == [(1,)]
+    assert SESSION_COOKIE in run.client.cookies
+    assert (await run.client.get("/ui/users")).status_code == 200  # still signed in, still an Admin
+
+
+async def test_a_refused_recheck_still_ends_the_session(start_auth: Callable[..., Any]) -> None:
+    run = await start_auth()
+    await sign_in(run)
+    advance(run, 16 * 60)
+    idp(run, bad="wrong_nonce")
+    r = await _recheck(run)
+    assert r.status_code == 403
+    assert run.rows("SELECT count(*) FROM ui_sessions") == [(0,)]
+    assert SESSION_COOKIE not in run.client.cookies
+
+
+async def test_signing_out_ends_a_sign_in_under_way(start_auth: Callable[..., Any]) -> None:
+    run = await start_auth()
+    await sign_in(run)
+    r = await run.client.get("/ui/auth/login")  # another tab starts a sign-in ...
+    at_idp = await to_idp(run, r.headers["location"])
+    back = urlsplit(at_idp.headers["location"])
+    assert (await run.client.post("/ui/auth/logout", headers=SAME_ORIGIN)).status_code == 200  # ... then sign out
+    assert LOGIN_COOKIE not in run.client.cookies
+    r = await run.client.get(f"{back.path}?{back.query}")  # the IdP's answer comes back too late
+    assert r.status_code == 400
+    assert run.rows("SELECT count(*) FROM ui_sessions") == [(0,)]
+
+
+async def test_no_sign_in_over_plain_http(start_auth: Callable[..., Any]) -> None:
+    """The UI URL is https: the same host over http (an edge with a plain listener too) takes no sign-in."""
+    run = await start_auth(require_login=True)
+    plain = {"X-Forwarded-Proto": "http"}
+    assert (await run.client.get("/ui/auth/login", headers=plain)).status_code == 421
+    assert (await run.client.get("/ui/", headers=plain)).status_code == 421
+    assert (await run.client.get("/ui/auth/login")).status_code == 302

@@ -100,6 +100,19 @@ async def test_a_user_asks_and_a_second_person_approves(people: Callable[..., An
     assert [a[0] for a in audit(otto) if a[0].startswith("fasttrack")] == ["fasttrack_requested", "fasttrack_approved"]
 
 
+async def test_a_revoke_applies_on_every_worker_at_once(people: Callable[..., Any]) -> None:
+    """Instances on one database stand in for a node's workers: the one that didn't handle the revoke refuses the
+    version from its very next request, without waiting for its periodic refresh."""
+    ada = await people("ada", ADMIN)
+    await _held(ada)
+    other = await people("uli", USER)
+    assert (await _ask(ada)).status_code == 303
+    await other.ctx.fast_tracks.refresh()  # the other worker has it too (the config watcher, every 5 s)
+    assert (await other.client.get(TARBALL)).status_code == 200
+    assert (await _decide(ada, 1, "revoke", "the fix landed in 2.0.1")).status_code == 303
+    assert (await other.client.get(TARBALL)).status_code == 403  # no refresh in between
+
+
 async def test_a_request_can_be_rejected(people: Callable[..., Any]) -> None:
     uli = await people("uli", USER)
     await _held(uli)

@@ -1291,11 +1291,19 @@ class ConfigHolder:
         self._swap()
         return True
 
+    @property
+    def has_own_fast_tracks(self) -> bool:
+        """Whether this instance's own fast-tracks (its database) are in the policy: never on a follower."""
+        return bool(self._fast) and self.local.raw.shieldwall.role != "follower"
+
     def _swap(self) -> None:
         self._generation += 1
         merged = self.local if self._overlay is None else self._overlay(self.local)
-        # This instance's own fast-tracks, and on a follower its leader's (`effective` puts those in).
-        self.current = dataclasses.replace(merged, generation=self._generation, _fast=merged._fast | self._fast)
+        # This instance's own fast-tracks; a follower takes only its leader's (`effective` puts those in). Rows left in
+        # its database from when it ran on its own or led a wall don't count: the leader may never have approved
+        # them, or revoked them since.
+        own = self._fast if self.local.raw.shieldwall.role != "follower" else frozenset()
+        self.current = dataclasses.replace(merged, generation=self._generation, _fast=merged._fast | own)
 
     @staticmethod
     def _file_stamp(path: Path | None) -> tuple[float, int] | None:

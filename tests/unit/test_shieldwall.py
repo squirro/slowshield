@@ -155,6 +155,23 @@ def test_only_a_configured_role_replaces_the_stored_one(monkeypatch: pytest.Monk
     assert holder.current.raw.shieldwall.role == "follower" and holder.current.raw.default_delay_days == 9
 
 
+def test_a_follower_ignores_fast_tracks_in_its_own_database(tmp_path: Path) -> None:
+    """Rows left from when it ran on its own or led a wall: the leader may never have approved them, or revoked them
+    since. A follower takes its leader's fast-tracks only (`effective`)."""
+    path = tmp_path / "config.toml"
+    path.write_text('data_dir = "/tmp/unused"\n')
+    key = ("npm", "left-pad-ng", "2.0.0")
+    own = config_mod.ConfigHolder(config_mod.load(path))
+    own.set_fast_tracks(frozenset({key}))
+    assert own.current.delay_days_for(*key) == 0.0 and own.has_own_fast_tracks
+    cfg = config_mod.load(path)
+    assert config_mod.keep_role(cfg, "follower")
+    follower = config_mod.ConfigHolder(cfg)
+    follower.set_fast_tracks(frozenset({key}))
+    assert follower.current.delay_days_for(*key) == follower.current.raw.default_delay_days > 0
+    assert not follower.has_own_fast_tracks
+
+
 # ---- policy ------------------------------------------------------------------------------------------------
 
 

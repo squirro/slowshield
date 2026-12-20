@@ -11,6 +11,7 @@ import base64
 import datetime
 import hashlib
 import json
+import math
 import secrets
 from dataclasses import dataclass
 from typing import Any
@@ -64,6 +65,21 @@ class Jws:
         return kid if isinstance(kid, str) else None
 
 
+def _no_constant(name: str) -> Any:
+    raise ValueError(f"{name} is not JSON")
+
+
+def strict_json(data: bytes | str) -> Any:
+    """JSON as RFC 8259 has it: Python's parser also takes NaN and Infinity, which compare false with everything and
+    would slip past a time check."""
+    return json.loads(data, parse_constant=_no_constant)
+
+
+def is_numeric_date(value: Any) -> bool:
+    """A JWT NumericDate (RFC 7519 2): a finite number of seconds, and not a bool, which Python counts as an int."""
+    return type(value) is int or (type(value) is float and math.isfinite(value))
+
+
 def parse(token: str) -> Jws:
     """Split and decode a compact JWS. Nothing is trusted yet: the caller verifies before reading the claims."""
     if not isinstance(token, str) or len(token) > MAX_TOKEN:
@@ -72,8 +88,8 @@ def parse(token: str) -> Jws:
     if len(parts) != 3:
         raise JoseError("not a compact JWS")
     try:
-        header = json.loads(b64url_decode(parts[0]))
-        claims = json.loads(b64url_decode(parts[1]))
+        header = strict_json(b64url_decode(parts[0]))
+        claims = strict_json(b64url_decode(parts[1]))
     except (ValueError, UnicodeDecodeError) as exc:
         raise JoseError("malformed token") from exc
     if not isinstance(header, dict) or not isinstance(claims, dict):

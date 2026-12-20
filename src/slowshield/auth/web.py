@@ -26,12 +26,13 @@ from slowshield.auth import ANONYMOUS, Principal, jose, password, roles, store
 from slowshield.auth.oidc import OidcError, Provider, pkce
 from slowshield.context import AppContext
 from slowshield.telemetry import instruments
-from slowshield.web import client_ip
+from slowshield.web import client_ip, request_scheme
 
 log = logging.getLogger(__name__)
 
 SESSION_COOKIE = "__Host-slowshield_session"
 LOGIN_COOKIE = "__Host-slowshield_login"
+NOT_A_UI_URL = "this address isn't one of the UI's URLs (SLOWSHIELD_UI_URLS; https only)"
 LOGIN_MAX_AGE = 600
 FAILED_PASSWORD_DELAY = 0.5
 OPEN_PREFIXES = ("/ui/static/", "/ui/auth/")
@@ -123,10 +124,14 @@ class Auth:
         return self.ctx.cfg.raw.auth
 
     def ui_url(self, scope: Scope) -> str | None:
-        """The listed UI URL this request came in on: redirect URIs come from the list, never from the Host header."""
+        """The listed UI URL this request came in on: redirect URIs come from the list, never from the Host header. The
+        scheme counts too: an edge that also serves the host over plain http mustn't take a password or a sign-in
+        there (UI URLs are https only, and the Secure cookies wouldn't stick over http anyway)."""
         host = _host(scope)
+        scheme = request_scheme(scope, self.ctx.cfg.trusted_networks)
         for url in self.ctx.cfg.ui_urls():
-            if _without_default_port(urlsplit(url).netloc.lower()) == host:
+            parts = urlsplit(url)
+            if parts.scheme == scheme and _without_default_port(parts.netloc.lower()) == host:
                 return url
         return None
 
@@ -190,7 +195,7 @@ class Auth:
 
     def password_form(self, request: Request, *, error: str | None = None, status: int = 200) -> Response:
         if self.ui_url(request.scope) is None:
-            return PlainTextResponse("this host name isn't one of the UI's URLs (SLOWSHIELD_UI_URLS)", 421)
+            return PlainTextResponse(NOT_A_UI_URL, 421)
         next_path = safe_next(request.query_params.get("next"))
         resp = self.render("auth_password.html.j2", request, title="Sign in", next=next_path, error=error)
         resp.status_code = status
@@ -205,7 +210,7 @@ class Auth:
             return PlainTextResponse("refused: the request came from another site", status_code=403)
         base = self.ui_url(request.scope)
         if base is None:
-            return PlainTextResponse("this host name isn't one of the UI's URLs (SLOWSHIELD_UI_URLS)", 421)
+            return PlainTextResponse(NOT_A_UI_URL, 421)
         form = parse_qs((await request.body())[:4096].decode("utf-8", "replace"))
         username = (form.get("username") or [""])[0]
         given = (form.get("password") or [""])[0]
@@ -277,7 +282,7 @@ class Auth:
         """Start a sign-in: to the IdP, with the state in a cookie. `prompt=none` is the silent recheck."""
         base = self.ui_url(request.scope)
         if base is None:
-            return PlainTextResponse("this host name isn't one of the UI's URLs (SLOWSHIELD_UI_URLS)", 421)
+            return PlainTextResponse(NOT_A_UI_URL, 421)
         next_path = safe_next(request.query_params.get("next"))
         prompt = "none" if request.query_params.get("prompt") == "none" else None
         state, nonce = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
@@ -379,20 +384,25 @@ class Auth:
         sid = claims.get("sid") if isinstance(claims.get("sid"), str) else None
         replaces = old.principal.session if old is not None else None
 
-        def op(conn: Any) -> store.Upserted:
+        def op(conn: Any) -> tuple[store.Upserted, bool]:
             up = store.upsert_user(conn, ident, now)
             if not up.disabled:
-                store.create_session(conn, token=token, user_id=up.user_id, host=base, idp_sid=sid, id_token=id_token,
-                                     now=now, hours=settings.session_hours, replaces=replaces,
-                                     keep_expiry=silent)  # fmt: skip
-            elif replaces:
+                made = store.create_session(conn, token=token, user_id=up.user_id, host=base, idp_sid=sid,
+                                            id_token=id_token, now=now, hours=settings.session_hours,
+                                            replaces=replaces, keep_expiry=silent)  # fmt: skip
+                return up, made
+            if replaces and silent:
                 store.delete_session(conn, replaces)
-            return up
+            return up, False
 
-        up = await self.ctx.db.writer.run(op)
+        up, made = await self.ctx.db.writer.run(op)
         who = Principal(role=decided.role, user_id=up.user_id, name=name, email=email)
         if up.disabled:
             return await self._refuse(request, "disabled", next_path, silent, principal=who)
+        if not made:  # a recheck that lost the race to another for the same session: that one's cookie stands
+            resp = RedirectResponse(next_path, status_code=303, headers={"Cache-Control": "no-store"})
+            self._clear(resp, LOGIN_COOKIE)
+            return resp
         if silent:
             instruments.auth_rechecks.add(1, {"result": "ok"})
         else:
@@ -450,8 +460,9 @@ class Auth:
         instruments.auth_logins.add(1, {"result": "refused"})
         details = {"reason": reason, **({"detail": detail[:300]} if detail else {})}
         await self._audit(request, "login_refused", principal=principal, details=details)
-        old = await self.session(request)
-        if old is not None:  # a refused recheck ends the session it was for
+        # A refused recheck ends the session it was for. A refused sign-in leaves alone the session this browser
+        # already has: a sign-in cancelled or failed in another tab mustn't sign anyone out.
+        if silent and (old := await self.session(request)) is not None:
             await self.ctx.db.writer.run(partial(store.delete_session, id_hash=str(old.principal.session)))
         message = {
             "disabled": "Your account has been disabled on this SlowShield. Ask an administrator.",
@@ -459,7 +470,8 @@ class Auth:
         }.get(reason, "The identity provider's answer wasn't accepted. Please try again, or ask an administrator.")
         resp = self._page(request, 403, "Sign-in refused", message, retry=self.login_url(next_path))
         self._clear(resp, LOGIN_COOKIE)
-        self._clear(resp, SESSION_COOKIE)
+        if silent:
+            self._clear(resp, SESSION_COOKIE)
         return resp
 
     async def _ended(self, request: Request, old: store.Session | None, error: str, next_path: str) -> Response:
@@ -497,6 +509,7 @@ class Auth:
         else:
             resp = RedirectResponse("/ui/auth/signed-out", status_code=303)
         self._clear(resp, SESSION_COOKIE)
+        self._clear(resp, LOGIN_COOKIE)  # a sign-in still under way (another tab) can't finish after this
         return resp
 
     async def signed_out(self, request: Request) -> Response:
@@ -545,7 +558,7 @@ class Gate:
         else:
             if settings.require_login:
                 if auth.ui_url(scope) is None:
-                    resp = PlainTextResponse("this host name isn't one of the UI's URLs (SLOWSHIELD_UI_URLS)", 421)
+                    resp = PlainTextResponse(NOT_A_UI_URL, 421)
                 elif request.method in ("GET", "HEAD"):
                     resp = self._to_idp(request, target, None)
                 else:

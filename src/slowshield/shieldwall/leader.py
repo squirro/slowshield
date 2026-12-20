@@ -529,6 +529,8 @@ class LeaderService:
             if head > cursor or policy["version"] != policy_version or time.monotonic() >= deadline:
                 break
             await asyncio.sleep(1.0)
+            if ctx.fast_tracks is not None:
+                ctx.fast_tracks.check()  # a fast-track revoked on another worker: to the followers now, not in 5 s
             if ctx.cfg is not cfg:  # the config was reloaded: maybe a new policy
                 cfg = ctx.cfg
                 policy = await ctx.db.writer.run(partial(current_policy, cfg=cfg, now=ctx.clock.now()))

@@ -217,6 +217,29 @@ password_hash = "{other}"
     assert "Sign out" not in (await run.client.get("/ui/")).text
 
 
+async def test_no_password_over_plain_http(start_password: Callable[..., Any]) -> None:
+    run = await start_password()
+    body = f"username=admin&password={SECRET.replace(' ', '+')}"
+    plain = {**FORM, "X-Forwarded-Proto": "http", "Origin": "http://slowshield.test"}  # a browser on the http page
+    r = await run.client.post("/ui/auth/login", content=body, headers=plain)
+    assert r.status_code == 421
+    assert run.rows("SELECT count(*) FROM ui_sessions") == [(0,)]
+    assert (await _login(run)).status_code == 303
+
+
+async def test_sign_in_switched_off_ends_every_session(
+    start_app: Callable[..., Any], start_password: Callable[..., Any], tmp_path: Path
+) -> None:
+    run = await start_password(data_dir=tmp_path / "data")
+    await _login(run)
+    assert run.rows("SELECT count(*) FROM ui_sessions") == [(1,)]
+    off = await start_app("", scheme="https", data_dir=tmp_path / "data")  # a restart with SLOWSHIELD_AUTH=none
+    assert off.rows("SELECT count(*) FROM ui_sessions") == [(0,)]
+    back = await start_password(data_dir=tmp_path / "data")  # the same password again: the old cookie stays dead
+    back.client.cookies = run.client.cookies
+    assert "Sign out" not in (await back.client.get("/ui/")).text
+
+
 async def test_only_a_few_wait_out_the_slowdown(
     start_password: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:

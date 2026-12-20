@@ -6,12 +6,15 @@ blocks) and tamper checks still apply when the version is served, so a version t
 refused all the same.
 
 Active fast-tracks become part of the policy on every worker (`ConfigHolder.set_fast_tracks`): the worker that made
-the change at once, the others within seconds (`meta.fast_track_generation`).
+the change at once, the others within seconds (`meta.fast_track_generation`). A revoke can't wait for that: while a
+worker has fast-tracks, it checks the generation before every package request (`Refresher.check`). A shield wall
+follower takes only its leader's fast-tracks, with the leader's policy; never rows of its own.
 """
 
 from __future__ import annotations
 
 import asyncio
+import logging
 import sqlite3
 from dataclasses import dataclass
 from typing import Any
@@ -20,6 +23,7 @@ from slowshield.auth import Principal
 from slowshield.auth.store import audit
 
 MAX_MESSAGE = 1000
+log = logging.getLogger(__name__)
 
 
 class FastTrackError(ValueError):
@@ -212,3 +216,22 @@ class Refresher:
         if keys is None:
             return False
         return self.ctx.config.set_fast_tracks(keys)
+
+    def check(self) -> None:
+        """Before a package request while this worker's policy has fast-tracks of its own: one row read by its key,
+        here on the event loop, so a fast-track revoked on another worker is gone from the very next request here
+        rather than after the next periodic refresh. Without any fast-track this costs nothing."""
+        if not self.ctx.config.has_own_fast_tracks:
+            return
+        try:
+            conn = self.ctx.db.readers.get()
+            row = conn.execute("SELECT value FROM meta WHERE key = 'fast_track_generation'").fetchone()
+            gen = row[0] if row else "0"
+            if gen != self._generation:
+                self._generation = gen
+                self.ctx.config.set_fast_tracks(active(conn))
+        except sqlite3.Error:
+            # Can't tell whether one was revoked: none apply (versions wait out their delay) until the next refresh.
+            log.exception("fast-track check failed; fast-tracks paused on this worker")
+            self._generation = None
+            self.ctx.config.set_fast_tracks(frozenset())

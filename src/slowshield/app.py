@@ -205,6 +205,12 @@ class SlowShield:
         ui = UI(ctx)
         if self.cfg.raw.auth.enabled:
             ctx.auth = await self._auth_startup(ctx, ui)
+        else:
+            # Sign-in switched off ends every session: switched back on later, none may come back with its old role.
+            from slowshield.auth import store
+
+            if ended := await ctx.db.writer.run(store.logout_all):
+                log.warning("UI sign-in is off: %d earlier session(s) ended", ended)
         self._scheduler = FeedScheduler(ctx, [OsvFeed(ctx), GithubFeed(ctx)])
         self._register_gauges(ctx, oci)
         self._handler = SecurityHeadersMiddleware(
@@ -595,6 +601,8 @@ class SlowShield:
             return
         if scope["type"] != "http":
             return
+        if self.ctx is not None and self.ctx.fast_tracks is not None:
+            self.ctx.fast_tracks.check()  # a revoke on another worker counts from this request on
         await _traced(self._handler, scope, receive, send)
 
     async def _lifespan(self, receive: Receive, send: Send) -> None:

@@ -92,12 +92,17 @@ def create_session(
     hours: float,
     replaces: str | None = None,
     keep_expiry: bool = False,
-) -> None:
+) -> bool:
     """A new session (a new ID at every sign-in and recheck: no fixation), ending the one it `replaces`. A recheck
-    (`keep_expiry`) keeps that session's absolute expiry; a sign-in, perhaps by someone else, starts a new one."""
+    (`keep_expiry`) keeps that session's absolute expiry; a sign-in, perhaps by someone else, starts a new one.
+
+    A recheck whose session is gone already creates nothing and returns False: two rechecks racing for one session
+    would otherwise leave the second with a fresh lifetime, and racing them could keep a session alive for ever."""
     expires = now + hours * 3600
     if replaces:
         old = conn.execute("SELECT expires, created FROM ui_sessions WHERE id_hash = ?", (replaces,)).fetchone()
+        if old is None and keep_expiry:
+            return False
         conn.execute("DELETE FROM ui_sessions WHERE id_hash = ?", (replaces,))
         if old is not None and keep_expiry:
             expires = min(expires, float(old[0]))
@@ -106,6 +111,7 @@ def create_session(
         "last_recheck) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (session_hash(token), user_id, host, idp_sid, id_token, now, expires, now, now),
     )
+    return True
 
 
 def load_session(conn: sqlite3.Connection, token: str, now: float) -> Session | None:

@@ -366,6 +366,28 @@ def test_users_commands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys:
     assert set(actions) <= set(AUDIT_ACTIONS)  # each has a label and a filter on the Activity page
 
 
+def test_racing_rechecks_dont_renew_a_session(tmp_path: Path) -> None:
+    """Two silent rechecks for one session: the first replaces it and keeps its expiry, the second finds it gone and
+    makes nothing, rather than a session with a fresh lifetime."""
+    from slowshield.auth import store
+    from slowshield.db import connect, migrate
+
+    db = tmp_path / "slowshield.db"
+    migrate(db)
+    conn = connect(db)
+    ident = store.Identity("oidc", "https://idp", "alice", "a@example.com", True, "Alice", "admin", "default")
+    uid = store.upsert_user(conn, ident, 1000.0).user_id
+    kw: dict[str, Any] = {"user_id": uid, "host": "https://x", "idp_sid": None, "id_token": None, "hours": 1}
+    assert store.create_session(conn, token="a", now=1000.0, **kw)
+    first = store.session_hash("a")
+    assert store.create_session(conn, token="b", now=3000.0, replaces=first, keep_expiry=True, **kw)
+    assert not store.create_session(conn, token="c", now=3000.0, replaces=first, keep_expiry=True, **kw)
+    rows = conn.execute("SELECT id_hash, expires FROM ui_sessions").fetchall()
+    assert rows == [(store.session_hash("b"), 1000.0 + 3600)]
+    # A sign-in (not a recheck) over a session that's gone starts its own, as it always did.
+    assert store.create_session(conn, token="d", now=3000.0, replaces=first, **kw)
+
+
 HASH = f"scrypt:16384:8:1:{'ab' * 16}:{'a' * 64}"
 
 

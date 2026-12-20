@@ -157,6 +157,16 @@ def verify(jws: Jws, jwk: dict[str, Any]) -> bool:
 PrivateKey = rsa.RSAPrivateKey | ec.EllipticCurvePrivateKey
 
 
+def key_id(public_key: rsa.RSAPublicKey | ec.EllipticCurvePublicKey) -> str:
+    """SHA-256 of the DER SubjectPublicKeyInfo: the `kid` Keycloak derives from an imported certificate.
+
+    Not the RFC 7638 thumbprint; Keycloak refuses an assertion with that one. An IdP that takes a JWKS instead uses the
+    `kid` printed with it, which is this one too.
+    """
+    spki = public_key.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    return b64url(hashlib.sha256(spki).digest())
+
+
 @dataclass(frozen=True, slots=True)
 class ClientKey:
     """The client's signing key, and its certificate when the key file carries one (Entra ID asks for `x5t#S256`)."""
@@ -178,11 +188,7 @@ class ClientKey:
 
     @property
     def kid(self) -> str:
-        """RFC 7638 thumbprint: what Keycloak derives from an imported certificate or key, so the `kid` matches."""
-        jwk = self.public_jwk()
-        members = ("crv", "kty", "x", "y") if jwk["kty"] == "EC" else ("e", "kty", "n")
-        canonical = json.dumps({m: jwk[m] for m in members}, separators=(",", ":"), sort_keys=True)
-        return b64url(hashlib.sha256(canonical.encode()).digest())
+        return key_id(self.key.public_key())
 
     def sign(self, claims: dict[str, Any]) -> str:
         header: dict[str, Any] = {"alg": self.alg, "typ": "JWT", "kid": self.kid}

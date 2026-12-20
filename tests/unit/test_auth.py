@@ -10,6 +10,7 @@ from typing import Any
 
 import msgspec
 import pytest
+from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 
@@ -75,22 +76,27 @@ def test_es256_and_the_client_assertion() -> None:
     assert not jose.verify(jose.parse(f"{head}.{body}.{sig[:20]}"), client.public_jwk())  # wrong length
 
 
-def test_rfc7638_thumbprint() -> None:
-    # RFC 7638 section 3.1's example key and thumbprint.
-    n = (
-        "0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknj"
-        "hMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQ"
-        "vRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzK"
-        "nqDKgw"
-    )
-    key = rsa.RSAPublicNumbers(65537, int.from_bytes(jose.b64url_decode(n))).public_key()
+KEYCLOAK_CERT = b"""-----BEGIN CERTIFICATE-----
+MIIBXzCCAQSgAwIBAgIUKN/aOx4jQGg9tBHUoMckLejgcSswCgYIKoZIzj0EAwIw
+HjEcMBoGA1UEAwwTc2xvd3NoaWVsZC1sb2NhbGRldjAeFw0yNjEyMTkxMDI2NDRa
+Fw0yODEyMTgxMDMxNDRaMB4xHDAaBgNVBAMME3Nsb3dzaGllbGQtbG9jYWxkZXYw
+WTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATybqsnJR4zuLcSekHTkCTOW4tj2F58
+4I9W0fAjp0rH7iQrKMlNdGoXAD4gnE1vFgAQ+Ic0BumiufF1Wf8z0l39oyAwHjAM
+BgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDAKBggqhkjOPQQDAgNJADBGAiEA
+t4VMrKAxt7Jg/y8XxPU3jH1aPdId9WpmlJFASBj7lqYCIQCEK1vq6WEili3cbNO/
+kcpp0Fr4AQ2XNqDKJ2YOFvFOhQ==
+-----END CERTIFICATE-----
+"""
 
-    class Fake(jose.ClientKey):
-        def public_jwk(self) -> dict[str, str]:
-            nums = key.public_numbers()
-            return {"kty": "RSA", "e": jose.b64url(jose._bytes(nums.e)), "n": jose.b64url(jose._bytes(nums.n))}
 
-    assert Fake(rsa.generate_private_key(65537, 2048)).kid == "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs"
+def test_kid_is_what_keycloak_derives_from_a_certificate() -> None:
+    # A certificate from `auth client-cert`, imported into Keycloak 26 as Certificate PEM: Keycloak accepted assertions
+    # with this `kid` (and refused the key's RFC 7638 thumbprint, gdZZ71Ud…).
+    pub = x509.load_pem_x509_certificate(KEYCLOAK_CERT).public_key()
+    assert isinstance(pub, ec.EllipticCurvePublicKey)
+    assert jose.key_id(pub) == "yu_aNfkfQwFIMZdCIa9I_Y2y0su7MQtmpz049duf7_o"
+    rsa_key = rsa.generate_private_key(65537, 2048)
+    assert jose.ClientKey(rsa_key).kid == jose.key_id(rsa_key.public_key())
 
 
 @pytest.mark.parametrize(
@@ -186,6 +192,13 @@ def test_required_claims() -> None:
     assert roles.missing_required({}, ["tid=abc"]) == "tid=abc"
     assert roles.missing_required({"groups": ["a", "b"]}, ["groups=b"]) is None
     assert roles.missing_required({"email_verified": True}, ["email_verified=true"]) is None
+    # Any one of a rule's values; every rule still has to match.
+    either = "roles=Team - Ops|Team - Dev"
+    assert roles.missing_required({"roles": ["Team - Dev", "Other"]}, [either]) is None
+    assert roles.missing_required({"roles": "Team - Ops"}, [either]) is None
+    assert roles.missing_required({"roles": ["Other"]}, [either]) == either
+    assert roles.missing_required({"roles": []}, [either]) == either
+    assert roles.missing_required({"roles": ["Team - Ops"]}, [either, "hd=example.com"]) == "hd=example.com"
 
 
 def test_principal() -> None:
@@ -255,6 +268,8 @@ def test_valid_auth_config() -> None:
         (_with(scopes=["email"]), "openid"),
         (_with(admin_values=["x"]), "roles_claim"),
         (_with(require_claims=["hd"]), "claim=value"),
+        (_with(require_claims=["roles=a||b"]), "claim=value"),
+        (_with(require_claims=["roles=a|"]), "claim=value"),
         ({**OK, "admin_emails": ["not-an-email"]}, "address"),
         ({**OK, "ui_urls": ["http://slowshield.example.com"]}, "https"),
         ({**OK, "ui_urls": ["http://127.0.0.1:8080"]}, "https"),
@@ -282,7 +297,7 @@ def test_auth_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         "SLOWSHIELD_OIDC_ROLES_CLAIM": "slowshield_roles",
         "SLOWSHIELD_OIDC_ADMIN_VALUES": "SlowShield Admins, Ops - Team",
         "SLOWSHIELD_OIDC_USER_VALUES": "SlowShield Users",
-        "SLOWSHIELD_OIDC_REQUIRE_CLAIMS": "hd=example.com",
+        "SLOWSHIELD_OIDC_REQUIRE_CLAIMS": "hd=example.com, slowshield_roles=Ops - Team|Dev - Team",
         "SLOWSHIELD_AUTH_ADMIN_EMAILS": "root@example.com,*@sec.example.com",
         "SLOWSHIELD_AUTH_DEFAULT_ROLE": "user",
         "SLOWSHIELD_SESSION_HOURS": "8",
@@ -294,6 +309,7 @@ def test_auth_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     assert auth.require_login and auth.default_role == "user"
     assert auth.ui_urls == ["https://slowshield.example.com", "https://slowshield.tailnet.ts.net"]
     assert auth.oidc.admin_values == ["SlowShield Admins", "Ops - Team"]
+    assert auth.oidc.require_claims == ["hd=example.com", "slowshield_roles=Ops - Team|Dev - Team"]
     assert auth.oidc.scopes == ["openid", "email"] and auth.oidc.par == "required"
     assert auth.admin_emails == ["root@example.com", "*@sec.example.com"]
     assert (auth.session_hours, auth.recheck_minutes) == (8, 5)

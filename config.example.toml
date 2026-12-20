@@ -161,7 +161,7 @@ enabled = true
 # roles_claim = "slowshield_roles"     # SLOWSHIELD_OIDC_ROLES_CLAIM: a list-valued claim, dotted paths allowed
 # admin_values = ["SlowShield Admins"] # SLOWSHIELD_OIDC_ADMIN_VALUES (comma-separated in the environment)
 # user_values = ["SlowShield Users"]   # SLOWSHIELD_OIDC_USER_VALUES
-# require_claims = []                  # SLOWSHIELD_OIDC_REQUIRE_CLAIMS: claim=value, e.g. hd=example.com
+# require_claims = []                  # SLOWSHIELD_OIDC_REQUIRE_CLAIMS: claim=value, e.g. hd=example.com; a|b: either
 
 # --- per-package exceptions ------------------------------------------------------------------------
 # Longer or shorter delays for specific packages, or release one specific version early.

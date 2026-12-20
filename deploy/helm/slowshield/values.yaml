@@ -190,7 +190,7 @@ auth:
     rolesClaim: ""  # e.g. slowshield_roles, groups, roles, realm_access.roles
     adminValues: []  # e.g. [SlowShield Admins]
     userValues: []
-    requireClaims: []  # e.g. [hd=example.com]
+    requireClaims: []  # e.g. [hd=example.com] or ["slowshield_roles=SlowShield Admins|SlowShield Users"] (either)
 
 # OpenTelemetry (traces, metrics, logs via OTLP/HTTP), e.g. an in-cluster Alloy:
 #   otlpEndpoint: http://alloy.observability.svc.cluster.local:4318

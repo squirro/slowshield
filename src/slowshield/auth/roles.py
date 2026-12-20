@@ -56,12 +56,13 @@ def _email_match(email: str, rules: list[str]) -> str | None:
 
 
 def missing_required(claims: dict[str, Any], rules: list[str]) -> str | None:
-    """The first `claim=value` rule the claims don't meet (a list claim meets it when it contains the value)."""
+    """The first `claim=value` rule the claims don't meet. A rule may name several values, `claim=a|b|c`: any one of
+    them meets it. A list claim meets it when it contains such a value."""
     for rule in rules:
         name, _, value = rule.partition("=")
         have = claim(claims, name.strip())
         values = claim_values(have) if not isinstance(have, bool | int | float) else [str(have).lower()]
-        if value.strip() not in values:
+        if not any(v.strip() in values for v in value.split("|")):
             return rule
     return None
 

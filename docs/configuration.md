@@ -49,7 +49,7 @@ The annotated reference is [`config.example.toml`](../config.example.toml).
 | `SLOWSHIELD_OIDC_PAR` | `auth.oidc.par` | `auto` (default: PAR when the IdP has it), `required`, `off` |
 | `SLOWSHIELD_OIDC_SCOPES` | `auth.oidc.scopes` | default `openid email profile` |
 | `SLOWSHIELD_OIDC_ROLES_CLAIM`, `SLOWSHIELD_OIDC_ADMIN_VALUES`, `SLOWSHIELD_OIDC_USER_VALUES` | `auth.oidc.roles_claim`, `.admin_values`, `.user_values` | a list-valued claim (dotted paths allowed) and the values that make an Admin or a User, comma-separated |
-| `SLOWSHIELD_OIDC_REQUIRE_CLAIMS` | `auth.oidc.require_claims` | `claim=value` rules every sign-in must meet, e.g. `hd=example.com` or `tid=<tenant>` |
+| `SLOWSHIELD_OIDC_REQUIRE_CLAIMS` | `auth.oidc.require_claims` | `claim=value` rules every sign-in must meet, e.g. `hd=example.com` or `tid=<tenant>`; `claim=a\|b` meets one with either value |
 | `SLOWSHIELD_LEADER_CA_FILE` | `shieldwall.leader_ca_file` | a leader whose certificate a private CA signed |
 | `SLOWSHIELD_LOG_LEVEL`, `SLOWSHIELD_LOG_FORMAT` | — | `info`…; `json` (default in containers) or `text` |
 | `SLOWSHIELD_ACCESS_LOG` | — | `1` enables Granian access logs (Caddy already logs requests) |

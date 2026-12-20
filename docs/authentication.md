@@ -73,7 +73,12 @@ SlowShield stores only the claim values or the email rule that gave the role (sh
 never the person's full group list.
 
 `SLOWSHIELD_OIDC_REQUIRE_CLAIMS` refuses anyone whose claims don't match, e.g. `hd=example.com` (a Google Workspace
-domain) or `tid=<tenant id>` (Entra ID).
+domain) or `tid=<tenant id>` (Entra ID). Every rule must match. A rule with several values separated by `|` matches
+any one of them, so this lets in only people with one of three roles, as Viewers unless a role rule says more:
+
+```sh
+SLOWSHIELD_OIDC_REQUIRE_CLAIMS=slowshield_roles=SlowShield Admins|SlowShield Users|SlowShield Viewers
+```
 
 ## Configuration
 
@@ -116,8 +121,9 @@ slowshield auth client-cert --new rsa --key oidc-client.pem > slowshield-oidc.cr
 
 Then mount `oidc-client.pem` as a secret (Helm `auth.oidc.clientKeySecret`, Compose `OIDC_CLIENT_SECRET_FILE`, Podman
 `slowshield.container.d/oidc-client.conf.example`) and point `SLOWSHIELD_OIDC_CLIENT_KEY_FILE` at it. `--jwk` prints
-a JWKS instead of a certificate. The assertion's `kid` is the key's RFC 7638 thumbprint, which is what Keycloak
-derives from an imported certificate.
+a JWKS instead of a certificate. The assertion's `kid` is the SHA-256 of the key's DER SubjectPublicKeyInfo, which is
+what Keycloak derives from an imported certificate (not the RFC 7638 thumbprint, which Keycloak refuses); the JWKS
+carries the same `kid`.
 
 ### Several hostnames
 

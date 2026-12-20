@@ -398,7 +398,8 @@ class OidcConfig(msgspec.Struct, forbid_unknown_fields=True):
     roles_claim: str | None = None  # SLOWSHIELD_OIDC_ROLES_CLAIM: a list-valued claim, dotted paths allowed
     admin_values: list[str] = []  # SLOWSHIELD_OIDC_ADMIN_VALUES
     user_values: list[str] = []  # SLOWSHIELD_OIDC_USER_VALUES
-    require_claims: list[str] = []  # SLOWSHIELD_OIDC_REQUIRE_CLAIMS: claim=value, all must match (hd=example.com)
+    # SLOWSHIELD_OIDC_REQUIRE_CLAIMS: claim=value rules, all must match (hd=example.com); claim=a|b matches either
+    require_claims: list[str] = []
 
 
 class AuthConfig(msgspec.Struct, forbid_unknown_fields=True):
@@ -930,8 +931,8 @@ def _validate_auth(cfg: Config) -> None:
         raise ConfigError(f"auth.oidc.roles_claim must be a claim name or a dotted path, got {oidc.roles_claim!r}")
     for rule in oidc.require_claims:
         name, sep, value = rule.partition("=")
-        if not sep or not name.strip() or not value.strip():
-            raise ConfigError(f"auth.oidc.require_claims: expected claim=value, got {rule!r}")
+        if not sep or not name.strip() or not all(v.strip() for v in value.split("|")):
+            raise ConfigError(f"auth.oidc.require_claims: expected claim=value or claim=value|value, got {rule!r}")
     for what, rules in (("admin_emails", auth.admin_emails), ("user_emails", auth.user_emails)):
         for rule in rules:
             if not _EMAIL_RULE.fullmatch(rule):

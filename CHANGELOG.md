@@ -12,7 +12,9 @@ All notable changes to this project are documented here. The format is based on
   a sign-in whatever is set. With `SLOWSHIELD_AUTH=oidc`, people sign in with their IdP (Authorization Code with PKCE,
   `state` and `nonce`; PAR when the IdP has it; `private_key_jwt` or a client secret) and get a role: Viewer, User or
   Admin, from a list-valued claim (`SLOWSHIELD_OIDC_ROLES_CLAIM`) or verified-email rules, worked out again at every
-  sign-in. `SLOWSHIELD_UI_REQUIRE_LOGIN=true` sends anyone not signed in straight to the IdP. Sessions live in the
+  sign-in. `SLOWSHIELD_OIDC_REQUIRE_CLAIMS` refuses anyone whose claims don't match (`claim=value`; `claim=a|b` for
+  either value, e.g. any of several roles). `SLOWSHIELD_UI_REQUIRE_LOGIN=true` sends anyone not signed in straight to
+  the IdP. Sessions live in the
   database, and a silent check with the IdP every 15 minutes ends a session the IdP ended. Built only on what
   Keycloak, Okta, Entra ID and Google Workspace all support; tested end to end with Keycloak.
 - Password sign-in (`SLOWSHIELD_AUTH=password`) for single-user deployments: the UI stays read-only, and a Sign in
@@ -28,7 +30,8 @@ All notable changes to this project are documented here. The format is based on
   wall leader's fast-tracks reach its followers with its policy, after the hour's hold-down
   (`SLOWSHIELD_SHIELDWALL_FAST_TRACKS=off` refuses them).
 - With sign-in on, confirming a shield wall leader takes an Admin, and the Shield wall page shows who confirmed it.
-- `slowshield auth client-cert` creates the client key and prints the certificate to register at the IdP;
+- `slowshield auth client-cert` creates the client key and prints the certificate to register at the IdP (the
+  assertion's `kid` is what Keycloak derives from that certificate: the SHA-256 of the key's SubjectPublicKeyInfo);
   `slowshield users list|disable|enable|logout-all`.
 - Metrics `slowshield_auth_logins_total`, `slowshield_auth_rechecks_total` and `slowshield_auth_sessions_active`.
 

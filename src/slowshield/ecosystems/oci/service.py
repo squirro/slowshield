@@ -442,6 +442,10 @@ class OciService:
                 client_ip=client_ip(request.scope, ctx.cfg.trusted_networks),
                 details={"problems": [exc.detail]},
             )
+            # Written before anyone hears of it, not with the next 5-second flush: fast-track admission reads the
+            # database, and a digest seen tampered with must never be fast-tracked, not even within those seconds.
+            ctx.recorder.flush()
+            await ctx.db.writer.run(lambda _conn: None)
             return self._unavailable(f"the registry sent a manifest that doesn't match its digest ({exc.detail})")
         except UpstreamError as exc:
             ctx.recorder.decision(ECO, "metadata", "upstream_error")

@@ -316,3 +316,51 @@ code.host { font-size: 0.8rem; padding: 1px 7px; border: 1px solid var(--border)
   color: var(--muted); font-size: 0.82rem; }
 
 @media (prefers-reduced-motion: no-preference) { .htmx-request { opacity: 0.6; transition: opacity 0.2s; } }
+
+/* UI sign-in: who is signed in, and their role */
+.who { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
+.who form { margin: 0; }
+.who-name { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.button.small { padding: 3px 9px; font-size: 0.8rem; cursor: pointer; }
+.button.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+a.button.primary:hover { text-decoration: none; }
+.button.primary:hover { background: var(--primary-2); border-color: var(--primary-2); }
+.button.danger { background: transparent; color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
+.button.danger:hover { background: var(--danger-soft); border-color: var(--danger); }
+.button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+button.button { font-family: inherit; cursor: pointer; }
+.badge.role-admin { background: var(--primary-soft); color: var(--primary); }
+.badge.role-user { background: var(--surface-2); color: var(--text); }
+td form { margin: 0; }
+
+/* Fast-tracks */
+.fast-list { list-style: none; margin: 0; padding: 0; }
+.fast-list li { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.fast-list li:last-child { border-bottom: 0; }
+.fast-list .small { margin-top: 4px; }
+/* A pending or active fast-track: what and who on the left, its form on the right (below on narrow screens) */
+.fast-list li.ft-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; padding: 12px 0; }
+.ft-info { flex: 1 1 320px; min-width: 0; }
+.ft-what { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.fast-list .ft-what .small { margin-top: 0; }
+.inline-form { display: flex; gap: 6px; align-items: center; margin: 0; }
+.inline-form input[type="text"] { font: inherit; font-size: 0.85rem; width: 260px; padding: 5px 10px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--surface-2); color: var(--text); }
+.inline-form input[type="text"]::placeholder { color: var(--muted); }
+.inline-form input[type="text"]:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.inline-form .button.small { padding: 5px 12px; }
+@media (max-width: 640px) {
+  .fast-list li.ft-item .inline-form { width: 100%; }
+  .inline-form input[type="text"] { flex: 1; width: auto; min-width: 0; }
+}
+.stack { display: flex; flex-direction: column; gap: 8px; }
+.stack textarea { width: 100%; font: inherit; }
+.badge.fast, .badge.fast-active { background: var(--primary-soft); color: var(--primary); }
+.badge.fast-pending { background: var(--surface-2); color: var(--text); }
+.card.narrow { max-width: 420px; }
+.stack input[type="text"], .stack input[type="password"] { font: inherit; padding: 6px 8px; }
+/* A held version's countdown, then its fast-track button, apart and aligned on every row */
+.held-cell { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 230px; }
+.held-cell .countdown { white-space: nowrap; }
+.ft-action { white-space: nowrap; padding: 3px 12px; }
+a.button.ft-action:hover { text-decoration: none; border-color: var(--primary); color: var(--primary); }

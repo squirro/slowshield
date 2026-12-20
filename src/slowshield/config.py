@@ -373,6 +373,10 @@ class ShieldwallConfig(msgspec.Struct, forbid_unknown_fields=True):
     labels: dict[str, str] = {}  # SLOWSHIELD_INSTANCE_LABELS=env=prod,team=ml
     # A follower never takes a delay below this from its leader, exceptions for single versions included.
     min_delay_days: float = 1.0  # SLOWSHIELD_SHIELDWALL_MIN_DELAY_DAYS
+    # SLOWSHIELD_SHIELDWALL_EXCEPTIONS_BELOW_FLOOR: `online` takes the leader's exceptions as they are (below the
+    # floor too) while the last sync with the leader is under 15 minutes old; the floor applies again after that.
+    # The leader's default delay is always floored.
+    exceptions_below_floor: Literal["never", "online"] = "never"
     via_leader: bool = True  # SLOWSHIELD_SHIELDWALL_VIA_LEADER: fetch package files through the leader when it's up
     # SLOWSHIELD_SHIELDWALL_FAST_TRACKS: a follower releases the versions its leader fast-tracked (after the hour's
     # hold-down). Off: it keeps holding them back like any other version.
@@ -728,6 +732,10 @@ def _apply_shieldwall_env(sw: ShieldwallConfig) -> bool:
             sw.min_delay_days = float(v)
         except ValueError as exc:
             raise ConfigError(f"SLOWSHIELD_SHIELDWALL_MIN_DELAY_DAYS must be a number, got {v!r}") from exc
+    if v := env.get("SLOWSHIELD_SHIELDWALL_EXCEPTIONS_BELOW_FLOOR", "").strip().lower():
+        if v not in ("never", "online"):
+            raise ConfigError(f"SLOWSHIELD_SHIELDWALL_EXCEPTIONS_BELOW_FLOOR must be never or online, got {v!r}")
+        sw.exceptions_below_floor = v
     b = _env_bool("SLOWSHIELD_SHIELDWALL_VIA_LEADER")
     if b is not None:
         sw.via_leader = b

@@ -35,6 +35,7 @@ The annotated reference is [`config.example.toml`](../config.example.toml).
 | `SLOWSHIELD_JOIN`, `SLOWSHIELD_JOIN_FILE` | `shieldwall.join` | a follower's join string; `SLOWSHIELD_JOIN_CONFIRM=auto` joins without the click on the Shield wall page. Needed until the follower has joined; after that it syncs with the leader it stored |
 | `SLOWSHIELD_INSTANCE_NAME`, `SLOWSHIELD_INSTANCE_LOCATION`, `SLOWSHIELD_INSTANCE_LABELS` | `shieldwall.name`, `.location`, `.labels` | how a leader shows and filters this instance; labels as `env=prod,team=ml` |
 | `SLOWSHIELD_SHIELDWALL_MIN_DELAY_DAYS` | `shieldwall.min_delay_days` | no delay from the leader goes lower (default 1) |
+| `SLOWSHIELD_SHIELDWALL_EXCEPTIONS_BELOW_FLOOR` | `shieldwall.exceptions_below_floor` | `online`: the leader's exceptions apply as they are, below the floor too, while this follower synced with the leader within 15 minutes; `never` (default): they're floored ([shieldwall.md](design/shieldwall.md#policy)) |
 | `SLOWSHIELD_SHIELDWALL_VIA_LEADER` | `shieldwall.via_leader` | fetch package files through the leader (default on) |
 | `SLOWSHIELD_SHIELDWALL_FAST_TRACKS` | `shieldwall.fast_tracks` | release the versions the leader fast-tracked, after the hour's hold-down (default on; [authentication.md](authentication.md#fast-tracks)) |
 | `SLOWSHIELD_AUTH` | `auth.mode` | `oidc` or `password` turns on UI sign-in ([authentication.md](authentication.md)); unset or `none`, the UI stays public and read-only. The package proxy never needs a sign-in |

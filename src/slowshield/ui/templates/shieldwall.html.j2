@@ -135,7 +135,7 @@
       <thead><tr><th>Setting</th><th>This instance</th><th>Leader</th><th>Applies</th></tr></thead>
       <tbody>{% for p in policy %}<tr><td><code>{{ p.key }}</code></td><td>{{ value(p.key, p.local) }}</td><td>{{ value(p.key, p.leader) }}</td><td><strong>{{ value(p.key, p.applied) }}</strong></td></tr>{% endfor %}</tbody>
     </table>
-    <p class="muted small">The stricter value wins. Delays from the leader are never shorter than {{ days(cfg.shieldwall.min_delay_days) }} (<code>SLOWSHIELD_SHIELDWALL_MIN_DELAY_DAYS</code>). This instance's own exceptions stay in force.</p>
+    <p class="muted small">The stricter value wins. Delays from the leader are never shorter than {{ days(cfg.shieldwall.min_delay_days) }} (<code>SLOWSHIELD_SHIELDWALL_MIN_DELAY_DAYS</code>){% if cfg.shieldwall.exceptions_below_floor == "online" %}, except its exceptions while this instance has synced with it within 15 minutes (<code>SLOWSHIELD_SHIELDWALL_EXCEPTIONS_BELOW_FLOOR=online</code>){% endif %}. This instance's own exceptions stay in force.</p>
   </section>
   {% endif %}
   {% if pending %}

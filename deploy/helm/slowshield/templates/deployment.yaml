@@ -123,6 +123,10 @@ spec:
             - name: SLOWSHIELD_SHIELDWALL_FAST_TRACKS
               value: "off"
             {{- end }}
+            {{- if and .exceptionsBelowFloor (ne .exceptionsBelowFloor "never") }}
+            - name: SLOWSHIELD_SHIELDWALL_EXCEPTIONS_BELOW_FLOOR
+              value: {{ .exceptionsBelowFloor | quote }}
+            {{- end }}
             {{- if .leaderCaSecret }}
             - name: SLOWSHIELD_LEADER_CA_FILE
               value: /run/secrets/leader-ca/{{ .leaderCaSecretKey }}

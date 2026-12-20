@@ -141,14 +141,14 @@ def receive_policy(conn: Any, cfg: LoadedConfig, doc: dict[str, Any], now: float
     row = conn.execute("SELECT policy_version, policy FROM shieldwall_leader WHERE id = 1").fetchone()
     if bundle.version <= int(row[0]):
         return  # an old bundle (a leader restored from backup): never roll back
-    oci = cfg.raw.upstreams.oci
+    oci, floor = cfg.raw.upstreams.oci, cfg.raw.shieldwall.min_delay_days
     conn.execute("DELETE FROM shieldwall_pending WHERE kind = 'policy'")
     applied = Bundle.from_json(row[1]) if row[1] else None
-    looser = loosens(applied, bundle, oci) if applied is not None else []
+    looser = loosens(applied, bundle, oci, floor) if applied is not None else []
     if applied is None or not looser:
         new = bundle  # tighter or equal, or the first bundle after pairing (trusted as the bootstrap)
     else:
-        new = tightest(applied, bundle, oci)
+        new = tightest(applied, bundle, oci, floor)
         due = now + POLICY_HOLD
         conn.execute(
             "INSERT INTO shieldwall_pending (kind, key, due, body) VALUES ('policy', '', ?, ?)", (due, bundle.to_json())

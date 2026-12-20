@@ -34,6 +34,11 @@ All notable changes to this project are documented here. The format is based on
   assertion's `kid` is what Keycloak derives from that certificate: the SHA-256 of the key's SubjectPublicKeyInfo);
   `slowshield users list|disable|enable|logout-all`.
 - Metrics `slowshield_auth_logins_total`, `slowshield_auth_rechecks_total` and `slowshield_auth_sessions_active`.
+- `SLOWSHIELD_SHIELDWALL_EXCEPTIONS_BELOW_FLOOR=online` (Helm: `shieldwall.exceptionsBelowFloor`): a shield wall
+  follower takes its leader's exceptions as they are, below the floor too (a package released without a delay, say),
+  while its last sync with the leader is under 15 minutes old. Once it isn't, the 1-day floor applies again on every
+  worker, until the next sync. The leader's default delay is always floored, and a new exception still waits the
+  hour's hold-down. Off by default: it gives up the floor's protection for the leader's exceptions.
 
 ### Security
 - `slowshield-caddy` builds Caddy 2.11.9 from source with Go 1.26.12 and golang.org/x/net v0.64.0, because no Caddy

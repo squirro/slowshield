@@ -213,6 +213,36 @@ def test_local_exceptions_keep_their_authority() -> None:
     assert eff.delay_days_for("pypi", "internal-lib") == 3
 
 
+def test_leader_exceptions_go_below_the_floor_only_while_online_and_when_allowed() -> None:
+    bundle = _bundle(default_delay_days=0, exceptions=[
+        {"ecosystem": "pypi", "package": "own-lib", "delay_days": 0},
+        {"ecosystem": "npm", "package": "axios", "version": "1.15.1", "delay_days": 0.5},
+    ])  # fmt: skip
+    allowed = _cfg({"shieldwall": {"exceptions_below_floor": "online"}})
+    eff = effective(allowed, bundle, online=True)
+    assert eff.delay_days_for("pypi", "own-lib") == 0
+    assert eff.delay_days_for("npm", "axios", "1.15.1") == 0.5
+    assert eff.raw.default_delay_days == 1  # the leader's default delay stays floored
+    assert eff.delay_days_for("pypi", "other-lib") == 1
+    # The leader offline: the floor again.
+    assert effective(allowed, bundle, online=False).delay_days_for("pypi", "own-lib") == 1
+    # Not allowed (the default): floored, online or not.
+    assert _cfg().raw.shieldwall.exceptions_below_floor == "never"
+    assert effective(_cfg(), bundle, online=True).delay_days_for("pypi", "own-lib") == 1
+    # A follower's own stricter default delay still bounds the leader's exceptions.
+    own_default = _cfg({"default_delay_days": 5, "shieldwall": {"exceptions_below_floor": "online"}},
+                       explicit=frozenset({"default_delay_days"}))  # fmt: skip
+    assert effective(own_default, bundle, online=True).delay_days_for("pypi", "own-lib") == 5
+
+
+def test_exceptions_below_floor_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SLOWSHIELD_SHIELDWALL_EXCEPTIONS_BELOW_FLOOR", "Online")
+    assert _cfg().raw.shieldwall.exceptions_below_floor == "online"
+    monkeypatch.setenv("SLOWSHIELD_SHIELDWALL_EXCEPTIONS_BELOW_FLOOR", "always")
+    with pytest.raises(config_mod.ConfigError, match="never or online"):
+        _cfg()
+
+
 def test_fail_open_needs_both_sides() -> None:
     assert effective(_cfg(), _bundle(fail_open=True)).fail_open_for("npm") is True
     assert effective(_cfg(), _bundle(fail_open=False)).fail_open_for("npm") is False
@@ -234,6 +264,21 @@ def test_loosening_is_detected_and_the_tightest_applies() -> None:
     t = tightest(old, _bundle(version=2, default_delay_days=3, fail_open=False), oci)
     assert (t.version, t.default_delay_days, t.fail_open) == (2, 7, False)
     assert _rules_delay(t, "npm", "risky") == 30
+
+
+def test_a_new_exception_below_the_floor_loosens_even_under_a_lower_default() -> None:
+    oci = config_mod.OciUpstream()
+    old = _bundle(default_delay_days=0)
+    new = _bundle(version=2, default_delay_days=0, exceptions=[{"ecosystem": "pypi", "package": "own-lib",
+                                                                "delay_days": 0}])  # fmt: skip
+    assert not loosens(old, new, oci)  # the leader's raw values: nothing looser
+    # On a follower, a package without an exception gets the default at its floor: the exception loosens that.
+    assert loosens(old, new, oci, 1.0) == ["pypi/own-lib: 1 → 0 days"]
+    held = tightest(old, new, oci, 1.0)
+    assert _rules_delay(held, "pypi", "own-lib") == 1  # held at the floor until the hold-down is over
+    allowed = _cfg({"shieldwall": {"exceptions_below_floor": "online"}})
+    assert effective(allowed, held, online=True).delay_days_for("pypi", "own-lib") == 1
+    assert effective(allowed, new, online=True).delay_days_for("pypi", "own-lib") == 0
 
 
 def _rules_delay(b: Bundle, eco: str, name: str) -> float:

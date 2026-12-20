@@ -10,7 +10,7 @@ from typing import Any
 
 from slowshield.context import AppContext
 from slowshield.shieldwall.identity import Identity
-from slowshield.shieldwall.policy import Bundle, effective
+from slowshield.shieldwall.policy import ONLINE_WINDOW, Bundle, effective
 
 log = logging.getLogger(__name__)
 
@@ -71,17 +71,28 @@ async def refresh(ctx: AppContext) -> bool:
     changed."""
     if ctx.cfg.raw.shieldwall.role != "follower":
         return False
-    row = await ctx.db.readers.aone("SELECT state, policy FROM shieldwall_leader WHERE id = 1")
-    state, policy = (row[0], row[1]) if row else (None, None)
+    row = await ctx.db.readers.aone("SELECT state, policy, last_sync FROM shieldwall_leader WHERE id = 1")
+    state, policy, last_sync = (row[0], row[1], row[2]) if row else (None, None, None)
     via = ctx.artifacts.via
     if via is not None:
         via.active = state == "active"
+    online = False
     if policy is None or state in ("removed", "detached"):
         changed = ctx.config.set_overlay(None, None)
     else:
-        changed = ctx.config.set_overlay(policy, partial(effective, bundle=Bundle.from_json(policy)))
+        # Whether the leader is online only matters when its exceptions may go below the floor; then a change of
+        # it is a new overlay (and a new config generation, so cached index pages are rendered again).
+        online = (
+            ctx.config.local.raw.shieldwall.exceptions_below_floor == "online"
+            and state == "active"
+            and last_sync is not None
+            and 0 <= ctx.clock.now() - float(last_sync) <= ONLINE_WINDOW
+        )
+        overlay = partial(effective, bundle=Bundle.from_json(policy), online=online)
+        changed = ctx.config.set_overlay((policy, online), overlay)
     if changed:
-        log.info("leader policy applied", extra={"generation": ctx.cfg.generation, "leader_policy": policy is not None})
+        log.info("leader policy applied", extra={"generation": ctx.cfg.generation, "leader_policy": policy is not None,
+                                                 "leader_online": online})  # fmt: skip
     return changed
 
 

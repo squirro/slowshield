@@ -79,10 +79,20 @@ def test_caddy_build_module_matches_the_dockerfile() -> None:
     assert net is not None and int(net.group(1)) >= 60
 
 
+def test_caddy_builds_without_go_jose_v3() -> None:
+    """The unmaintained go-jose v3 line has DoS and panic advisories with no fixed release (CVE-2026-116585/6/7).
+    Caddy 2.11.9 would pull it in through smallstep, so go.mod raises smallstep/certificates and go.step.sm/crypto to
+    their first releases on v4. A Caddy bump that brings v3 back fails here. See docs/security.md."""
+    go_mod = (CONTAINERS / "caddy" / "build" / "go.mod").read_text()
+    go_sum = (CONTAINERS / "caddy" / "build" / "go.sum").read_text()
+    assert "github.com/go-jose/go-jose/v3 " not in go_mod
+    assert "github.com/go-jose/go-jose/v3 " not in go_sum
+    assert re.search(r"^\s*github\.com/go-jose/go-jose/v4 v4\.", go_mod, re.MULTILINE)
+
+
 def test_caddy_never_parses_untrusted_jose() -> None:
-    """go-jose v3 (through smallstep, behind Caddy's PKI module) has DoS and panic advisories with no fixed v3
-    release (CVE-2026-116585/6/7). It only sees untrusted JWS/JWK in Caddy's ACME server, and the admin API could
-    load one, so neither may ever be switched on. See docs/security.md."""
+    """go-jose only sees untrusted JWS/JWK in Caddy's ACME server, and the admin API could load one, so neither may
+    ever be switched on, whichever go-jose the build has. See docs/security.md."""
     files = [CONTAINERS / "caddy" / "Caddyfile", *sorted((CONTAINERS / "caddy").glob("*/*.caddy"))]
     assert len(files) > 5
     for path in files:

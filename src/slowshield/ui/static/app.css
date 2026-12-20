@@ -322,8 +322,13 @@ code.host { font-size: 0.8rem; padding: 1px 7px; border: 1px solid var(--border)
 .who form { margin: 0; }
 .who-name { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .button.small { padding: 3px 9px; font-size: 0.8rem; cursor: pointer; }
-a.button.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+.button.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
 a.button.primary:hover { text-decoration: none; }
+.button.primary:hover { background: var(--primary-2); border-color: var(--primary-2); }
+.button.danger { background: transparent; color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
+.button.danger:hover { background: var(--danger-soft); border-color: var(--danger); }
+.button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+button.button { font-family: inherit; cursor: pointer; }
 .badge.role-admin { background: var(--primary-soft); color: var(--primary); }
 .badge.role-user { background: var(--surface-2); color: var(--text); }
 td form { margin: 0; }
@@ -333,8 +338,21 @@ td form { margin: 0; }
 .fast-list li { padding: 10px 0; border-bottom: 1px solid var(--border); }
 .fast-list li:last-child { border-bottom: 0; }
 .fast-list .small { margin-top: 4px; }
-.inline-form { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
-.inline-form input[type="text"] { flex: 1; min-width: 220px; }
+/* A pending or active fast-track: what and who on the left, its form on the right (below on narrow screens) */
+.fast-list li.ft-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; padding: 12px 0; }
+.ft-info { flex: 1 1 320px; min-width: 0; }
+.ft-what { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.fast-list .ft-what .small { margin-top: 0; }
+.inline-form { display: flex; gap: 6px; align-items: center; margin: 0; }
+.inline-form input[type="text"] { font: inherit; font-size: 0.85rem; width: 260px; padding: 5px 10px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--surface-2); color: var(--text); }
+.inline-form input[type="text"]::placeholder { color: var(--muted); }
+.inline-form input[type="text"]:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.inline-form .button.small { padding: 5px 12px; }
+@media (max-width: 640px) {
+  .fast-list li.ft-item .inline-form { width: 100%; }
+  .inline-form input[type="text"] { flex: 1; width: auto; min-width: 0; }
+}
 .stack { display: flex; flex-direction: column; gap: 8px; }
 .stack textarea { width: 100%; font: inherit; }
 .badge.fast, .badge.fast-active { background: var(--primary-soft); color: var(--primary); }

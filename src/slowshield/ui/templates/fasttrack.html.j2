@@ -27,15 +27,19 @@
   {% if pending %}
   <ul class="fast-list">
   {% for f in pending %}
-    <li>{{ what(f) }} <span class="muted small">{{ ago(f.requested_at) }}</span>
-      {{ said(f.requester, f.request_message, "asked") }}
+    <li class="ft-item">
+      <div class="ft-info">
+        <div class="ft-what">{{ what(f) }} <span class="muted small">{{ ago(f.requested_at) }}</span></div>
+        {{ said(f.requester, f.request_message, "asked") }}
+        {% if f.requested_by == me.user_id %}<div class="muted small">Someone else has to approve or reject your request.</div>{% endif %}
+      </div>
       {% if not problem and f.requested_by != me.user_id %}
       <form method="post" action="/ui/fasttrack/{{ f.id }}/approve" class="inline-form">
-        <input type="text" name="message" required minlength="3" maxlength="1000" placeholder="Your reason" aria-label="Your reason">
+        <input type="text" name="message" required minlength="3" maxlength="1000" placeholder="Your reason" aria-label="Your reason for approving or rejecting">
         <button type="submit" class="button primary small">Approve</button>
-        <button type="submit" class="button small" formaction="/ui/fasttrack/{{ f.id }}/reject">Reject</button>
+        <button type="submit" class="button danger small" formaction="/ui/fasttrack/{{ f.id }}/reject">Reject</button>
       </form>
-      {% elif f.requested_by == me.user_id %}<div class="muted small">Someone else has to approve or reject your request.</div>{% endif %}
+      {% endif %}
     </li>
   {% endfor %}
   </ul>
@@ -47,13 +51,16 @@
   {% if active %}
   <ul class="fast-list">
   {% for f in active %}
-    <li>{{ what(f) }} <span class="muted small">{{ ago(f.decided_at) }}</span>
-      {{ said(f.requester, f.request_message, "asked" if f.decided_by != f.requested_by else "") }}
-      {% if f.decided_by != f.requested_by %}{{ said(f.decider, f.decision_message, "approved") }}{% endif %}
+    <li class="ft-item">
+      <div class="ft-info">
+        <div class="ft-what">{{ what(f) }} <span class="muted small">{{ ago(f.decided_at) }}</span></div>
+        {{ said(f.requester, f.request_message, "asked" if f.decided_by != f.requested_by else "") }}
+        {% if f.decided_by != f.requested_by %}{{ said(f.decider, f.decision_message, "approved") }}{% endif %}
+      </div>
       {% if not problem and me.can("admin") %}
       <form method="post" action="/ui/fasttrack/{{ f.id }}/revoke" class="inline-form">
-        <input type="text" name="message" required minlength="3" maxlength="1000" placeholder="Why revoke?" aria-label="Why revoke?">
-        <button type="submit" class="button small">Revoke</button>
+        <input type="text" name="message" required minlength="3" maxlength="1000" placeholder="Why revoke?" aria-label="Why revoke this fast-track?">
+        <button type="submit" class="button danger small">Revoke</button>
       </form>
       {% endif %}
     </li>

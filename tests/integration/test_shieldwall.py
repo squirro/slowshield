@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import msgspec
 import pytest
 
 from slowshield import config as config_mod
@@ -255,6 +256,49 @@ async def test_loosening_waits_and_tightening_does_not(pair: Pair) -> None:
     await runtime.housekeeping(p.follower.ctx)
     await runtime.refresh(p.follower.ctx)
     assert p.follower.ctx.cfg.raw.default_delay_days == 1  # never below the floor
+
+
+async def test_leader_exceptions_below_the_floor_while_the_leader_is_online(pair: Pair) -> None:
+    p = pair
+    p.follower.ctx.config.local.raw.shieldwall.exceptions_below_floor = "online"  # ..._EXCEPTIONS_BELOW_FLOOR=online
+    await _join(p)
+    leader_cfg = p.leader.ctx.config.local
+    raw = msgspec.structs.replace(
+        leader_cfg.raw, exceptions=[config_mod.ExceptionRule(ecosystem="pypi", package="alpha", delay_days=0)]
+    )
+    p.leader.ctx.config.local = p.leader.ctx.config.current = config_mod.build(
+        raw, path=None, warnings=[], generation=leader_cfg.generation + 1
+    )
+
+    def cfg() -> config_mod.LoadedConfig:
+        return p.follower.ctx.cfg
+
+    await p.sync()
+    await runtime.refresh(p.follower.ctx)
+    assert cfg().delay_days_for("pypi", "alpha") == 3  # a new exception loosens: it waits the hour like any other
+    p.follower.clock.advance(3601)
+    await runtime.housekeeping(p.follower.ctx)
+    await runtime.refresh(p.follower.ctx)
+    assert cfg().delay_days_for("pypi", "alpha") == 1  # due, but no sync for an hour: the floor
+    await p.sync()
+    await runtime.refresh(p.follower.ctx)
+    assert cfg().delay_days_for("pypi", "alpha") == 0  # the leader is online
+    assert cfg().raw.default_delay_days == 3
+    online_key = p.follower.ctx.policy_key()
+    # The leader goes away: 15 minutes later, the floor is back on every worker without a sync.
+    p.net.down = True
+    p.follower.clock.advance(899)
+    await runtime.refresh(p.follower.ctx)
+    assert cfg().delay_days_for("pypi", "alpha") == 0
+    p.follower.clock.advance(2)
+    await runtime.refresh(p.follower.ctx)
+    assert cfg().delay_days_for("pypi", "alpha") == 1
+    assert p.follower.ctx.policy_key() != online_key  # cached index pages are rendered again
+    # It's back: the next sync lifts the floor again.
+    p.net.down = False
+    await p.sync()
+    await runtime.refresh(p.follower.ctx)
+    assert cfg().delay_days_for("pypi", "alpha") == 0
 
 
 async def test_fast_tracks_reach_followers_after_the_hold_down(pair: Pair) -> None:

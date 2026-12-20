@@ -158,6 +158,12 @@ The follower's effective policy (`shieldwall/policy.py`):
   is on only if both sides allow it; the download check is on if either side wants it.
 - **The floor:** no delay from the leader goes below `SLOWSHIELD_SHIELDWALL_MIN_DELAY_DAYS` (1 day), exceptions for
   single versions included. A leader that is taken over can't release a package early everywhere with one exception.
+- **Exceptions below the floor while the leader is online** (`SLOWSHIELD_SHIELDWALL_EXCEPTIONS_BELOW_FLOOR=online`,
+  off by default): for packages an organisation releases without a delay (its own, say), a follower takes the
+  leader's exceptions as they are while its last sync with the leader is under 15 minutes old. Once it isn't, the
+  floor applies again, on every worker within a second; the next sync lifts it. The leader's default delay is always
+  floored. This gives up the floor's protection for the leader's exceptions: a leader that is taken over is online,
+  so only the hour's wait bounds a new exception from it.
 - **Fast-tracks** (docs/authentication.md) are the exception to the floor: each is one version an Admin, or a User
   and a second person, released in the leader's UI with a reason, and a follower releases it too, after the hold-down.
   A follower that shouldn't trust its leader that far sets `SLOWSHIELD_SHIELDWALL_FAST_TRACKS=off`. Blocks and
@@ -310,6 +316,7 @@ leader comes back, the outbox drains and changes arrive under the late-news rule
 | `SLOWSHIELD_INSTANCE_LOCATION` | `shieldwall.location` | | the leader's views filter by it |
 | `SLOWSHIELD_INSTANCE_LABELS` | `shieldwall.labels` | | `env=prod,team=ml` |
 | `SLOWSHIELD_SHIELDWALL_MIN_DELAY_DAYS` | `shieldwall.min_delay_days` | `1` | the follower's floor |
+| `SLOWSHIELD_SHIELDWALL_EXCEPTIONS_BELOW_FLOOR` | `shieldwall.exceptions_below_floor` | `never` | `online`: the leader's exceptions as they are while it synced within 15 minutes |
 | `SLOWSHIELD_SHIELDWALL_VIA_LEADER` | `shieldwall.via_leader` | `true` | package files through the leader |
 | `SLOWSHIELD_SHIELDWALL_FAST_TRACKS` | `shieldwall.fast_tracks` | `true` | release the versions the leader fast-tracked |
 | `SLOWSHIELD_LEADER_CA_FILE` | `shieldwall.leader_ca_file` | | a leader whose certificate a private CA signed |
@@ -322,7 +329,7 @@ Shield wall settings need a restart. The Helm chart has a `shieldwall` section (
 
 | Threat | Mitigation | What remains |
 |---|---|---|
-| A leader that is taken over | the floor; the hour's wait and the page that shows it (fast-tracks too; `SLOWSHIELD_SHIELDWALL_FAST_TRACKS=off` refuses them); blocks are a union with the follower's own feeds; the late-news rule; evidence direct and every byte checked; the "never" class | after an hour it can lower delays to the floor, and release single versions at once with fast-tracks unless the follower refuses them; it can backdate observations by about one sync (a day after an outage); after a day it can lift GitHub-only blocks on followers without a token; it can deny service with bogus blocks or tamper flags, and stop syncing (the page shows the sync age) |
+| A leader that is taken over | the floor; the hour's wait and the page that shows it (fast-tracks too; `SLOWSHIELD_SHIELDWALL_FAST_TRACKS=off` refuses them); blocks are a union with the follower's own feeds; the late-news rule; evidence direct and every byte checked; the "never" class | after an hour it can lower delays to the floor (its exceptions below it, to 0, on a follower with `EXCEPTIONS_BELOW_FLOOR=online`), and release single versions at once with fast-tracks unless the follower refuses them; it can backdate observations by about one sync (a day after an outage); after a day it can lift GitHub-only blocks on followers without a token; it can deny service with bogus blocks or tamper flags, and stop syncing (the page shows the sync age) |
 | A leader taken over before a follower pairs | none beyond the floor: pairing trusts the leader's past | planted history is accepted; said so on this page |
 | A follower that is taken over | everything is attributed to it; its fingerprints are checked against the leader's own record and refuse files on that follower only (see "The rule for a follower's fingerprint"); the leader fetches only from its own upstream hosts; `wall remove` | polluted statistics until removed; `integrity_mismatch` noise on the leader's timeline for files the leader never served; it sees the policy and blocklist; it could fetch too-new files through the leader, as it could directly |
 | Someone with the join string | single use, 10 minutes; bound to the follower's key; the follower checks the leader's key hash | whoever uses it first joins; the operator sees every follower on the leader |

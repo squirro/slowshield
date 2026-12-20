@@ -6,7 +6,8 @@ The follower merges the leader's bundle into its own config (`effective`):
   count. Its own exceptions keep their authority over the leader's default delay, but a stricter rule from the
   leader for the same package still applies.
 - **The floor** (`shieldwall.min_delay_days`, 1 day by default) bounds every delay from the leader, exceptions for
-  single versions included.
+  single versions included. With `shieldwall.exceptions_below_floor = "online"` the leader's exceptions go below it
+  while the leader is online (a sync within ONLINE_WINDOW); its default delay never does.
 - **Fast-tracks** from the leader (versions released before their delay is up, each decided with a reason in its UI)
   apply here too, floor or not, unless `shieldwall.fast_tracks` is off. A new one loosens the policy, so it waits out
   the hold-down like any loosening; a revoked one is gone at once.
@@ -30,6 +31,7 @@ from slowshield.config import ECOSYSTEMS, ExceptionRule, LoadedConfig, OciUpstre
 log = logging.getLogger(__name__)
 
 POLICY_HOLD = 3600.0  # seconds a loosening policy waits before it applies
+ONLINE_WINDOW = 900.0  # a leader synced with this recently is online (exceptions_below_floor = "online")
 MAX_DELAY_DAYS = 3650.0
 
 
@@ -178,10 +180,13 @@ def tightest(old: Bundle, new: Bundle, oci: OciUpstream) -> Bundle:
     )
 
 
-def effective(local: LoadedConfig, bundle: Bundle) -> LoadedConfig:
-    """This instance's config with the leader's policy merged in."""
+def effective(local: LoadedConfig, bundle: Bundle, *, online: bool = False) -> LoadedConfig:
+    """This instance's config with the leader's policy merged in. `online`: the last sync with the leader is recent
+    (ONLINE_WINDOW); with `shieldwall.exceptions_below_floor = "online"`, the leader's exceptions then apply as they
+    are, below the floor too. Its default delay is always floored."""
     raw = local.raw
     floor = raw.shieldwall.min_delay_days
+    exceptions_floor = 0.0 if online and raw.shieldwall.exceptions_below_floor == "online" else floor
     oci = raw.upstreams.oci
     own_default = raw.default_delay_days if "default_delay_days" in local.explicit else None
     mine = _Rules.of(Bundle(version=1, default_delay_days=0, fail_open=True, enforce_age_on_download=False,
@@ -191,7 +196,7 @@ def effective(local: LoadedConfig, bundle: Bundle) -> LoadedConfig:
     def merged(key: tuple[str, ...]) -> float:
         own, leader = mine.rule(key), theirs.rule(key)
         if leader is not None:
-            leader = max(leader, floor)
+            leader = max(leader, exceptions_floor)
         if own is not None:  # this instance's exception: the leader's default can't loosen or tighten it
             return own if leader is None else max(own, leader)
         assert leader is not None  # noqa: S101 - keys come from either side's rules

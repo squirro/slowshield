@@ -157,6 +157,9 @@ shieldwall:
   leaderCaSecretKey: ca.crt
   leaderPubliclyTrusted: false
   fastTracks: true  # a follower releases the versions its leader fast-tracked (after the hour's hold-down)
+  # never: the leader's exceptions are no shorter than the floor (1 day). online: they apply as they are, below the
+  # floor too, while the follower synced with the leader within 15 minutes; the floor is back once it hasn't.
+  exceptionsBelowFloor: never
   # With networkPolicy enabled, egress rules to a leader that isn't on the public internet, e.g.
   #   - ports: [{port: 443, protocol: TCP}]
   #     to: [{ipBlock: {cidr: 10.20.0.0/16}}]

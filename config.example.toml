@@ -133,6 +133,8 @@ enabled = true
 # location = "zurich"                  # SLOWSHIELD_INSTANCE_LOCATION
 # labels = { env = "prod" }            # SLOWSHIELD_INSTANCE_LABELS=env=prod,team=ml
 # min_delay_days = 1                   # SLOWSHIELD_SHIELDWALL_MIN_DELAY_DAYS: no delay from the leader goes lower
+# exceptions_below_floor = "never"     # SLOWSHIELD_SHIELDWALL_EXCEPTIONS_BELOW_FLOOR: never | online (the leader's
+#                                      #   exceptions as they are while it synced within 15 minutes)
 # via_leader = true                    # SLOWSHIELD_SHIELDWALL_VIA_LEADER: package files through the leader
 # fast_tracks = true                   # SLOWSHIELD_SHIELDWALL_FAST_TRACKS: release what the leader fast-tracked
 # leader_ca_file = "/certs/leader.pem" # SLOWSHIELD_LEADER_CA_FILE: a leader whose certificate a private CA signed

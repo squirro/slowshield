@@ -27,9 +27,11 @@ All notable changes to this project are documented here. The format is based on
 - go-jose/go-jose v4.1.7 in the Caddy build (reached through the OIDC provisioner of Caddy's PKI module):
   CVE-2026-116587 (a crafted RSA key in a JWK costs cubic CPU time to validate), and GHSA-p9j4-2j95-j4rv,
   GHSA-27pc-rm86-68pq, GHSA-r39w-98wm-9pp6, GHSA-c67m-wr4h-2ccg and GHSA-v6h2-qj3f-2h6v (header override, panics and
-  denial of service). v4.1.7 is taken inside the 7-day cooldown as a security exception. go-jose v3, which Caddy's
-  PKI module also pulls in through smallstep, has no fixed release; SlowShield's Caddy never gives it untrusted input
-  (docs/security.md).
+  denial of service). v4.1.7 is taken inside the 7-day cooldown as a security exception.
+- No go-jose v3 in the Caddy build any more: smallstep/certificates v0.31.0 and go.step.sm/crypto v0.96.1, ahead of
+  what Caddy 2.11.9 pins, move Caddy's PKI module to go-jose v4 (now v4.1.9). The unmaintained v3 line has no fixed
+  release for CVE-2026-116585, CVE-2026-116586 and CVE-2026-116587; SlowShield's Caddy never gave it untrusted input
+  (docs/security.md), and now it isn't in the binary at all. The override goes once a Caddy release pins them itself.
 - klauspost/compress v1.20.2 in the Caddy build (GHSA-fpmh-frq8-7rj8: a zstd frame of two blocks panics the decoder).
 - OpenTelemetry Go v1.47.0 in the Caddy build (GHSA-q7gw-24fr-5p69: attribute values made of U+FFFD runes bypass
   the attribute length limit).

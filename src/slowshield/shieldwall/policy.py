@@ -122,9 +122,10 @@ class _Rules:
     ver: dict[tuple[str, str, str], float]
 
     @classmethod
-    def of(cls, b: Bundle, oci: OciUpstream) -> _Rules:
+    def of(cls, b: Bundle, oci: OciUpstream, floor: float = 0.0) -> _Rules:
+        """`floor`: the default delay as a follower applies it (never below its floor)."""
         pkg, ver = rule_tables(b.exceptions, oci)
-        return cls(b.default_delay_days, pkg, ver)
+        return cls(max(b.default_delay_days, floor), pkg, ver)
 
     def rule(self, key: tuple[str, ...]) -> float | None:
         """The rule that applies to a package (eco, name) or a version (eco, name, version), if any."""
@@ -142,9 +143,12 @@ class _Rules:
         return {*self.pkg, *self.ver}
 
 
-def loosens(old: Bundle, new: Bundle, oci: OciUpstream) -> list[str]:
-    """What in `new` is looser than `old`: a lower delay anywhere, fail-open turned on, or the download check off."""
-    a, b = _Rules.of(old, oci), _Rules.of(new, oci)
+def loosens(old: Bundle, new: Bundle, oci: OciUpstream, floor: float = 0.0) -> list[str]:
+    """What in `new` is looser than `old`: a lower delay anywhere, fail-open turned on, or the download check off.
+    `floor` is the follower's: a package without an exception gets the default at the floor at least, so a new
+    exception below it loosens even when the leader's own default is lower still (it can apply as it is, with
+    `exceptions_below_floor`)."""
+    a, b = _Rules.of(old, oci, floor), _Rules.of(new, oci, floor)
     out: list[str] = []
     if b.default < a.default:
         out.append(f"default delay {a.default:g} → {b.default:g} days")
@@ -160,9 +164,10 @@ def loosens(old: Bundle, new: Bundle, oci: OciUpstream) -> list[str]:
     return out
 
 
-def tightest(old: Bundle, new: Bundle, oci: OciUpstream) -> Bundle:
-    """The stricter of two bundles, value by value, carrying `new`'s version."""
-    a, b = _Rules.of(old, oci), _Rules.of(new, oci)
+def tightest(old: Bundle, new: Bundle, oci: OciUpstream, floor: float = 0.0) -> Bundle:
+    """The stricter of two bundles, value by value, carrying `new`'s version. `floor` as for `loosens`: a new
+    exception is held at the floored default until its hold-down is over."""
+    a, b = _Rules.of(old, oci, floor), _Rules.of(new, oci, floor)
     rules = [
         ExceptionRule(ecosystem=key[0], package=key[1], version=key[2] if len(key) == 3 else None,  # ty: ignore[invalid-argument-type]
                       delay_days=max(a.delay(key), b.delay(key)))

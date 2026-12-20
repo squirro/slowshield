@@ -301,6 +301,36 @@ async def test_leader_exceptions_below_the_floor_while_the_leader_is_online(pair
     assert cfg().delay_days_for("pypi", "alpha") == 0
 
 
+async def test_a_new_exception_waits_the_hold_down_under_a_zero_default(pair: Pair) -> None:
+    p = pair
+    p.follower.ctx.config.local.raw.shieldwall.exceptions_below_floor = "online"
+    await _join(p)
+
+    async def leader_policy(**changes: Any) -> None:
+        cfg = p.leader.ctx.config.local
+        p.leader.ctx.config.local = p.leader.ctx.config.current = config_mod.build(
+            msgspec.structs.replace(cfg.raw, **changes), path=None, warnings=[], generation=cfg.generation + 1
+        )
+        await p.sync()
+        await runtime.refresh(p.follower.ctx)
+
+    await leader_policy(default_delay_days=0)
+    p.follower.clock.advance(3601)
+    await runtime.housekeeping(p.follower.ctx)
+    await p.sync()
+    await runtime.refresh(p.follower.ctx)
+    assert p.follower.ctx.cfg.raw.default_delay_days == 1  # the leader's 0, floored
+    # Against the floored default, an exception at 0 loosens: it waits the hour, though the leader's default is 0.
+    await leader_policy(exceptions=[config_mod.ExceptionRule(ecosystem="pypi", package="alpha", delay_days=0)])
+    assert p.follower.rows("SELECT kind FROM shieldwall_pending") == [("policy",)]
+    assert p.follower.ctx.cfg.delay_days_for("pypi", "alpha") == 1
+    p.follower.clock.advance(3601)
+    await runtime.housekeeping(p.follower.ctx)
+    await p.sync()
+    await runtime.refresh(p.follower.ctx)
+    assert p.follower.ctx.cfg.delay_days_for("pypi", "alpha") == 0
+
+
 async def test_fast_tracks_reach_followers_after_the_hold_down(pair: Pair) -> None:
     p = pair
     await _join(p)

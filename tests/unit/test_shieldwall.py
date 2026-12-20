@@ -266,6 +266,21 @@ def test_loosening_is_detected_and_the_tightest_applies() -> None:
     assert _rules_delay(t, "npm", "risky") == 30
 
 
+def test_a_new_exception_below_the_floor_loosens_even_under_a_lower_default() -> None:
+    oci = config_mod.OciUpstream()
+    old = _bundle(default_delay_days=0)
+    new = _bundle(version=2, default_delay_days=0, exceptions=[{"ecosystem": "pypi", "package": "own-lib",
+                                                                "delay_days": 0}])  # fmt: skip
+    assert not loosens(old, new, oci)  # the leader's raw values: nothing looser
+    # On a follower, a package without an exception gets the default at its floor: the exception loosens that.
+    assert loosens(old, new, oci, 1.0) == ["pypi/own-lib: 1 → 0 days"]
+    held = tightest(old, new, oci, 1.0)
+    assert _rules_delay(held, "pypi", "own-lib") == 1  # held at the floor until the hold-down is over
+    allowed = _cfg({"shieldwall": {"exceptions_below_floor": "online"}})
+    assert effective(allowed, held, online=True).delay_days_for("pypi", "own-lib") == 1
+    assert effective(allowed, new, online=True).delay_days_for("pypi", "own-lib") == 0
+
+
 def _rules_delay(b: Bundle, eco: str, name: str) -> float:
     return effective(_cfg(), b).delay_days_for(eco, name)
 

@@ -229,8 +229,13 @@ class Auth:
         if self._checking.locked():  # one scrypt check at a time per worker (128 MiB each): no queue to pile up
             return self.password_form(request, error="Another sign-in is being checked. Try again.", status=429)
         settings = self.settings
-        async with self._checking:  # the hash is checked whatever the username, so timing tells nothing
-            hash_ok = await asyncio.to_thread(password.verify, settings.password_hash or "", given)
+        # The hash is checked whatever the username, so timing tells nothing. The slot is given back when the check
+        # itself ends, not the request: a cancelled request (the client went away) leaves its scrypt thread running,
+        # and freeing the slot then would let repeated disconnects run many 128 MiB checks at once.
+        await self._checking.acquire()
+        check = asyncio.ensure_future(asyncio.to_thread(password.verify, settings.password_hash or "", given))
+        check.add_done_callback(lambda _: self._checking.release())
+        hash_ok = await asyncio.shield(check)
         ok = password.same(username, settings.username or "") & hash_ok
         if not ok:
             await self.ctx.db.writer.run(partial(password.failed, address=address, now=now))

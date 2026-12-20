@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import subprocess
 import sys
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -161,6 +164,36 @@ async def test_one_check_at_a_time(start_password: Callable[..., Any]) -> None:
         r = await _login(run)
     assert r.status_code == 429 and "Try again" in r.text
     assert (await _login(run)).status_code == 303
+
+
+async def test_a_cancelled_sign_in_keeps_its_slot_until_the_check_ends(
+    start_password: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = await start_password()
+    auth = run.ctx.auth
+    started, finish = threading.Event(), threading.Event()
+    verify = password.verify
+
+    def slow_verify(*args: Any) -> bool:
+        started.set()
+        finish.wait(10)
+        return verify(*args)
+
+    monkeypatch.setattr(password, "verify", slow_verify)
+    request = asyncio.ensure_future(_login(run))
+    await asyncio.to_thread(started.wait, 10)
+    request.cancel()  # the client went away; its scrypt thread is still running
+    with contextlib.suppress(asyncio.CancelledError):
+        await request
+    assert auth._checking.locked()
+    assert (await _login(run)).status_code == 429  # so the next one waits its turn ...
+    finish.set()
+    for _ in range(100):
+        if not auth._checking.locked():
+            break
+        await asyncio.sleep(0.01)
+    monkeypatch.setattr(password, "verify", verify)
+    assert (await _login(run)).status_code == 303  # ... which comes when that check ends
 
 
 async def test_a_new_password_ends_earlier_sessions(

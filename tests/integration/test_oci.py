@@ -165,6 +165,23 @@ async def test_tampered_blobs_are_never_delivered_whole(running: Running) -> Non
     )
 
 
+async def test_a_manifest_that_fails_its_digest_is_on_record_at_once(running: Running, monkeypatch) -> None:
+    # Fast-track admission reads the events table; the mismatch is there before the client gets its 503, not only
+    # after the next periodic flush.
+    from slowshield.ecosystems.oci import service
+    from slowshield.ecosystems.oci.registry import DigestMismatch
+
+    async def mismatch(*_args, **_kwargs):
+        raise DigestMismatch("https://registry.example/v2/library/nginx/manifests/x", "manifest bytes hash to sha256:0")
+
+    monkeypatch.setattr(service.OciService, "body", mismatch)
+    res = await asgi_get(running.app, f"/v2/library/nginx/manifests/{index_digest('library/nginx', '1.27.0')}")
+    assert res.status == 503
+    assert ("integrity_mismatch", "docker.io/library/nginx") in running.rows(
+        "SELECT type, package FROM events WHERE ecosystem = 'oci'"
+    )
+
+
 async def test_a_registry_takedown_propagates(running: Running) -> None:
     old = index_digest("library/nginx", "1.27.0")
     assert (await get(running, "/v2/library/nginx/manifests/1.27.0")).status_code == 200

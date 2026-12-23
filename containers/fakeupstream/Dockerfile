@@ -8,7 +8,7 @@
 # containers/slowshield/Dockerfile, so both images share the compiled dependency layers
 # (enforced by tests/e2e/test_dockerfiles.py).
 
-ARG AL2023=public.ecr.aws/amazonlinux/amazonlinux:2023@sha256:12052e9b5d3fd85769abbdd863dd038e1890c9ace31d5fdbe1afa78eda97d061
+ARG AL2023=public.ecr.aws/amazonlinux/amazonlinux:2023@sha256:e21d9648cbc2158506b0f7568656266afcdc76d9cc2d122b4161ac5f3c549f89
 ARG BUILD_CACHE=on
 
 # ---- rootfs: glibc, CA bundle, tzdata, os-release, user 65532; no shell, no package manager -----
@@ -34,7 +34,7 @@ COPY pyproject.toml uv.lock README.md LICENSE NOTICE ./
 
 # ---- deps (interpreter + third-party packages), with or without cache mounts ----------------------
 FROM toolchain AS deps-on
-ARG PYTHON_VARIANT=3.15.0
+ARG PYTHON_VARIANT=3.15.3
 ARG TARGETARCH
 RUN --mount=type=cache,id=slowshield-uv-${TARGETARCH},target=/cache/uv \
     --mount=type=cache,id=slowshield-cargo-${TARGETARCH},target=/cache/cargo \
@@ -42,7 +42,7 @@ RUN --mount=type=cache,id=slowshield-uv-${TARGETARCH},target=/cache/uv \
     sh -c 'uv python install --no-bin "$UV_PYTHON" && uv sync --locked --no-dev --no-install-project'
 
 FROM toolchain AS deps-off
-ARG PYTHON_VARIANT=3.15.0
+ARG PYTHON_VARIANT=3.15.3
 RUN UV_NO_CACHE=1 CARGO_HOME=/tmp/cargo UV_PYTHON="$PYTHON_VARIANT" \
     sh -c 'uv python install --no-bin "$UV_PYTHON" && uv sync --locked --no-dev --no-install-project && rm -rf /tmp/cargo'
 

@@ -7,7 +7,7 @@ calls it directly.
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import timedelta
@@ -101,7 +101,7 @@ class Transport:
     @asynccontextmanager
     async def stream(
         self, url: str, headers: dict[str, str], *, header_timeout: float = 5.0
-    ) -> AsyncIterator[tuple[int, dict[str, str], AsyncIterator[bytes]]]:
+    ) -> AsyncGenerator[tuple[int, dict[str, str], AsyncIterator[bytes]]]:
         """A streamed GET (package files via the leader). Fails fast: the caller falls back to the registry."""
         try:
             req = self.client.get(url).headers(headers).timeout(timedelta(minutes=30)).build_streamed()

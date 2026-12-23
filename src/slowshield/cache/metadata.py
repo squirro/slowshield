@@ -6,7 +6,7 @@ import asyncio
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Hashable
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any
 
 
 @dataclass(slots=True)
@@ -83,7 +83,7 @@ class SingleFlight:
     async def run[V](self, key: Hashable, fn: Callable[[], Awaitable[V]]) -> V:
         while (fut := self._inflight.get(key)) is not None:
             try:
-                return cast(V, await asyncio.shield(fut))
+                return await asyncio.shield(fut)
             except asyncio.CancelledError:
                 if fut.cancelled():  # the leader was cancelled: take over
                     continue

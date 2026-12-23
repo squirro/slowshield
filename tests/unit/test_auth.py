@@ -434,6 +434,16 @@ def test_password_config_from_the_environment(monkeypatch: pytest.MonkeyPatch, t
     assert not verify("sha256:0123456789abcdef:" + "a" * 64, "x") and not verify("garbage", "x")
 
 
+def test_password_failures_count_per_client_block() -> None:
+    """Every address of an IPv6 /64 is one client: picking a new one doesn't get a new allowance."""
+    from slowshield.auth.password import client_block
+
+    assert client_block("2001:db8:1:2:aaaa::1") == client_block("2001:db8:1:2:ffff::9") == "2001:db8:1:2::/64"
+    assert client_block("2001:db8:1:3::1") != client_block("2001:db8:1:2::1")
+    assert client_block("::ffff:192.0.2.7") == client_block("192.0.2.7") == "192.0.2.7"
+    assert client_block("192.0.2.8") != client_block("192.0.2.7")
+
+
 def test_held_since_follows_each_service() -> None:
     from slowshield.ui import held_since
 

@@ -46,7 +46,12 @@ but not fully tested.
 - **Requiring sign-in.** With `SLOWSHIELD_UI_REQUIRE_LOGIN=true`, anyone not signed in goes straight to the IdP and
   comes back to the page they asked for. There is no sign-in page in between.
   - If the IdP can't be reached, the UI shows "Sign-in unavailable", and the proxy is unaffected.
-  - A recheck that can't reach the IdP keeps the session and tries again a minute later.
+  - A recheck that can't reach the IdP keeps the session and tries again a minute later, for as long as the IdP
+    can't be reached.
+  - When the IdP answers the recheck with `temporarily_unavailable` or `server_error`, the session is kept too, but
+    only until one more recheck interval has passed since the IdP last confirmed it. That answer comes back through
+    the browser, which could fake it to keep a session the IdP has ended. After that, the UI shows "Sign-in
+    unavailable" until a recheck succeeds.
 - **Signing out.** Signing out ends the SlowShield session, and also the IdP session when the IdP has an
   `end_session_endpoint`. Front-channel logout isn't supported: it needs third-party cookies in the IdP's iframe.
 

@@ -46,6 +46,7 @@ class Session:
     last_seen: float
     last_recheck: float
     id_token: str | None
+    verified: float  # when the IdP last vouched for it: its sign-in or last recheck (each makes a new session)
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,15 +117,15 @@ def create_session(
 
 def load_session(conn: sqlite3.Connection, token: str, now: float) -> Session | None:
     row = conn.execute(
-        "SELECT s.id_hash, s.host, s.expires, s.last_seen, s.last_recheck, s.id_token, u.id, u.role, u.name, u.email "
-        "FROM ui_sessions s JOIN users u ON u.id = s.user_id "
+        "SELECT s.id_hash, s.host, s.expires, s.last_seen, s.last_recheck, s.id_token, u.id, u.role, u.name, u.email, "
+        "s.created FROM ui_sessions s JOIN users u ON u.id = s.user_id "
         "WHERE s.id_hash = ? AND s.expires > ? AND u.disabled IS NULL",
         (session_hash(token), now),
     ).fetchone()
     if row is None:
         return None
     principal = Principal(role=row[7], user_id=int(row[6]), name=row[8], email=row[9], session=row[0])
-    return Session(principal, row[1], float(row[2]), float(row[3]), float(row[4]), row[5])
+    return Session(principal, row[1], float(row[2]), float(row[3]), float(row[4]), row[5], float(row[10]))
 
 
 def defer_recheck(conn: sqlite3.Connection, id_hash: str, at: float) -> None:

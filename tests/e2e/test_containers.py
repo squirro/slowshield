@@ -99,8 +99,9 @@ ctr images tag quay.io/prometheus/node-exporter:latest docker.io/x/y:1 >/dev/nul
 ctr images push --hosts-dir /etc/containerd/certs.d docker.io/x/y:1 2>&1 | tail -1
 """, tmp_path, privileged=True)  # fmt: skip
     assert "pulled" in out and "quay.io/prometheus/node-exporter:latest" in out
-    # containerd 2.2 shows the status line only; it must not have tried registry-1.docker.io next.
-    assert "slowshield:8080/v2/library/brandnew/manifests/latest?ns=docker.io: 403 Forbidden" in out
+    # SlowShield's refusal, as containerd now shows the registry's error (it used to show only the status line); it
+    # must not have tried registry-1.docker.io next.
+    assert "denied: " + REFUSED in out and "is too new" in out
     assert "registry-1.docker.io" not in out
     assert "no push hosts" in out  # pull-only: a registry you push to needs its own hosts.toml
 

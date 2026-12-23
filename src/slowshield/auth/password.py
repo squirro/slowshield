@@ -7,17 +7,19 @@ fraction of a second per check):
 
 `slowshield auth hash-password` makes one, and so does a line of `python3` (docs/authentication.md#password-sign-in).
 
-Failed sign-ins are counted in the database, so every worker sees the same counts. One client address gets at most
-`PER_ADDRESS` in `WINDOW`, then has to wait. Past `OVERALL` from all addresses together (a guess spread over many
-addresses), every attempt is slowed down by `SLOWDOWN` seconds instead: never refused for that, so nobody can lock the
-Admin out by failing on purpose. Each worker lets at most `MAX_SLOWED` attempts wait at once and checks one password at
-a time; any attempt beyond those is turned away to try again rather than queued, so a flood can't pile up in a worker.
+Failed sign-ins are counted in the database, so every worker sees the same counts. One client address (for IPv6, its
+/64) gets at most `PER_ADDRESS` in `WINDOW`, then has to wait. Past `OVERALL` from all addresses together (a guess
+spread over many addresses), every attempt is slowed down by `SLOWDOWN` seconds instead: never refused for that, so
+nobody can lock the Admin out by failing on purpose. Each worker lets at most `MAX_SLOWED` attempts wait at once and
+checks one password at a time; any attempt beyond those is turned away to try again rather than queued, so a flood
+can't pile up in a worker.
 """
 
 from __future__ import annotations
 
 import hashlib
 import hmac
+import ipaddress
 import re
 import secrets
 import sqlite3
@@ -75,9 +77,23 @@ def same(a: str, b: str) -> bool:
 # ---- failed attempts, shared by every worker ----------------------------------------------------------------------
 
 
+def client_block(address: str) -> str:
+    """What one client controls: an IPv6 /64 (one subscriber gets a /64 or more, and picks any address in it), an
+    IPv4 address (IPv4-mapped IPv6 included)."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            return str(ip.ipv4_mapped)
+        return str(ipaddress.IPv6Network((ip, 64), strict=False))
+    return str(ip)
+
+
 def _address_key(address: str) -> str:
-    """Kept only as a hash, and only for WINDOW: the cap needs to tell addresses apart, not to know them."""
-    return hashlib.sha256(address.encode()).hexdigest()[:32]
+    """Kept only as a hash, and only for WINDOW: the cap needs to tell clients apart, not to know them."""
+    return hashlib.sha256(client_block(address).encode()).hexdigest()[:32]
 
 
 def throttled(conn: sqlite3.Connection, address: str, now: float) -> bool:

@@ -317,8 +317,11 @@ class Auth:
             return self._restart(request, "This sign-in doesn't match the one this browser started. Please sign in "
                                           "again.", flow)  # fmt: skip
         next_path = safe_next(flow.get("x"))
-        silent = flow.get("p") is True
         old = await self.session(request)
+        # A recheck renews a session. `prompt=none` without one (it expired meanwhile, or someone asked for it) is a
+        # sign-in like any other, and audited as one.
+        asked_silent = flow.get("p") is True
+        silent = asked_silent and old is not None
         meta_iss = params.get("iss")
         try:
             meta = await self.provider.metadata()
@@ -330,11 +333,11 @@ class Auth:
         if (meta_iss is not None or meta.iss_parameter) and meta_iss != self.provider.issuer:
             return await self._refuse(request, "issuer_mismatch", next_path, silent)
         if error := params.get("error"):
-            if silent and error in NO_SESSION:
+            if asked_silent and error in NO_SESSION:
                 return await self._ended(request, old, error, next_path)
             if error in IDP_DOWN:
                 down = OidcError("idp_unavailable", f"the IdP answered {error}")
-                if silent and (deferred := await self._defer_recheck(request, next_path, down)):
+                if silent and (deferred := await self._defer_recheck(request, next_path, down, reported=True)):
                     return deferred
                 return self._unavailable(request, down, next_path)
             return await self._refuse(request, f"idp:{error[:60]}", next_path, silent)
@@ -424,15 +427,24 @@ class Auth:
         self._clear(resp, LOGIN_COOKIE)
         return resp
 
-    async def _defer_recheck(self, request: Request, next_path: str, exc: OidcError) -> Response | None:
+    async def _defer_recheck(
+        self, request: Request, next_path: str, exc: OidcError, *, reported: bool = False
+    ) -> Response | None:
         """The IdP is down during a recheck: a live session stays usable and tries again in a minute, rather than
-        locking everyone out of the UI with the IdP."""
+        locking everyone out of the UI with the IdP.
+
+        That holds for as long as SlowShield's own calls to the IdP fail. An outage `reported` in the callback's
+        `error` comes through the browser, which can forge it to keep a session the IdP would end: it postpones a
+        recheck only until one more recheck interval has passed since the IdP last vouched for the session."""
         current = await self.session(request)
         if current is None:
             return None
+        interval = self.settings.recheck_minutes * 60
+        if reported and self.ctx.clock.now() - current.verified > 2 * interval:
+            return None
         log.warning("session recheck postponed: %s", exc, extra={"reason": exc.reason})
         instruments.auth_rechecks.add(1, {"result": "error"})
-        retry_at = self.ctx.clock.now() - self.settings.recheck_minutes * 60 + 60
+        retry_at = self.ctx.clock.now() - interval + 60
         await self.ctx.db.writer.run(partial(store.defer_recheck, id_hash=str(current.principal.session), at=retry_at))
         resp = RedirectResponse(next_path, status_code=303)
         self._clear(resp, LOGIN_COOKIE)

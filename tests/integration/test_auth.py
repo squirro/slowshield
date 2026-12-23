@@ -389,6 +389,38 @@ async def test_recheck_waits_when_the_idp_is_down(start_auth: Callable[..., Any]
     assert (await run.client.get("/ui/")).status_code == 200  # usable; tries again in a minute
     advance(run, 61)
     assert (await run.client.get("/ui/")).status_code == 302
+    # SlowShield's own calls failing can't be forged: the session stays usable for as long as the outage lasts.
+    advance(run, 30 * 60)
+    r = await run.client.get("/ui/")
+    r = await run.client.get(r.headers["location"])
+    assert r.status_code == 303 and r.headers["location"] == "/ui/"
+
+
+async def test_a_reported_outage_postpones_a_recheck_only_so_long(start_auth: Callable[..., Any]) -> None:
+    """An outage the callback's `error` reports comes through the browser, which can forge it to keep a session the
+    IdP would end: it postpones a recheck until one more recheck interval has passed, not for ever."""
+    run = await start_auth()
+    await sign_in(run)
+    idp(run, error="temporarily_unavailable")
+    advance(run, 16 * 60)
+    assert (await _recheck(run)).status_code == 303  # postponed
+    advance(run, 13 * 60)  # 29 minutes since the IdP last vouched for the session
+    assert (await _recheck(run)).status_code == 303
+    advance(run, 2 * 60)
+    r = await _recheck(run)
+    assert r.status_code == 503 and "Sign-in unavailable" in r.text
+    assert (await run.client.get("/ui/")).status_code == 302  # still due: no use of the UI until a recheck works
+
+
+async def test_a_silent_sign_in_without_a_session_is_audited(start_auth: Callable[..., Any]) -> None:
+    """`prompt=none` renews a session; without one, it's a sign-in, and in the Activity log as one."""
+    run = await start_auth()
+    r = await run.client.get("/ui/auth/login", params={"prompt": "none"})
+    assert r.status_code == 302
+    back = urlsplit((await to_idp(run, r.headers["location"])).headers["location"])
+    r = await run.client.get(f"{back.path}?{back.query}")
+    assert r.status_code == 303 and r.headers["location"] == "/ui/"
+    assert [a[0] for a in audit(run)] == ["login"]
 
 
 async def test_a_change_waits_for_a_due_recheck(start_auth: Callable[..., Any]) -> None:

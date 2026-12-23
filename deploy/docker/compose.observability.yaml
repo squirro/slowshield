@@ -131,7 +131,7 @@ services:
   # ---- dashboards & alerting ----------------------------------------------------------------------------
   grafana:
     <<: *hardening
-    image: docker.io/grafana/grafana:13.2.4@sha256:dbbc38ea21103cefb50396340cd88afec779c7e070b0a7bf5a75b4ce46651d3f
+    image: docker.io/grafana/grafana:13.2.9@sha256:94711c873c74528fde082ed745937deb3fbea9f281d4b5793368b259cd7c0e18
     user: "472:472"
     environment:
       GF_SECURITY_ADMIN_USER: admin

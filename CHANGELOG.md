@@ -41,6 +41,9 @@ All notable changes to this project are documented here. The format is based on
   hour's hold-down. Off by default: it gives up the floor's protection for the leader's exceptions.
 
 ### Security
+- The observability stack runs Grafana 13.2.9 (was 13.2.4) in compose, Quadlet and the `slowshield-observability`
+  Helm chart: CVE-2026-142621 (critical) let a Viewer crash Grafana and possibly run code on it through SQL
+  expressions, which are on by default from Grafana 13.1.0. Anonymous access stays off in all three.
 - `slowshield-caddy` builds Caddy 2.11.9 from source with Go 1.26.12 and golang.org/x/net v0.64.0, because no Caddy
   release carries Go's October and December fixes yet. They cover the HTTP/2 server Caddy runs as the TLS edge
   (GO-2026-6603 Trailer memory exhaustion, GO-2026-6611 and GO-2026-6612 flow control, GO-2026-6617 HPACK encoder race,

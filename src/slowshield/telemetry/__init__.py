@@ -46,7 +46,7 @@ class OTelLogHandler(logging.Handler):
         self._logger = provider.get_logger("slowshield")
 
     def emit(self, record: logging.LogRecord) -> None:
-        from opentelemetry._logs import SeverityNumber
+        from opentelemetry.logs import SeverityNumber
 
         try:
             attributes: dict[str, Any] = {"code.namespace": record.name, "code.lineno": record.lineno}
@@ -71,7 +71,7 @@ class OTelLogHandler(logging.Handler):
 
 
 def _severity_map() -> dict[int, Any]:
-    from opentelemetry._logs import SeverityNumber
+    from opentelemetry.logs import SeverityNumber
 
     return {
         logging.DEBUG: SeverityNumber.DEBUG,
@@ -139,10 +139,10 @@ def setup(*, version: str, worker: int = 0) -> bool:
         _state["meter_provider"] = mp
 
     if want["logs"]:
-        from opentelemetry._logs import set_logger_provider
-        from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
-        from opentelemetry.sdk._logs import LoggerProvider
-        from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
+        from opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter
+        from opentelemetry.logs import set_logger_provider
+        from opentelemetry.sdk.logs import LoggerProvider
+        from opentelemetry.sdk.logs.export import BatchLogRecordProcessor
 
         lp = LoggerProvider(resource=resource)
         lp.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter()))

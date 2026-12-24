@@ -14,7 +14,7 @@
 #
 #   docker buildx build --file containers/caddy/Dockerfile -t slowshield-caddy:dev .
 
-ARG AL2023=public.ecr.aws/amazonlinux/amazonlinux:2023@sha256:12052e9b5d3fd85769abbdd863dd038e1890c9ace31d5fdbe1afa78eda97d061
+ARG AL2023=public.ecr.aws/amazonlinux/amazonlinux:2023@sha256:e21d9648cbc2158506b0f7568656266afcdc76d9cc2d122b4161ac5f3c549f89
 # BUILD_CACHE=on keeps Go's module and build caches in BuildKit cache mounts; off (release builds) uses none.
 ARG BUILD_CACHE=on
 

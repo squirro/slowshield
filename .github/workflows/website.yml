@@ -39,7 +39,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  UV_VERSION: "0.13.4"
+  UV_VERSION: "0.13.16"
   NODE_VERSION: "24"
   WRANGLER_SEND_METRICS: "false"
 

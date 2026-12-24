@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from urllib.parse import quote, urlencode
 
@@ -64,7 +64,7 @@ class ViaLeader:
         self._paused_until = time.monotonic() + PAUSE
 
     @asynccontextmanager
-    async def stream(self, url: str, *, sha256: str | None, sha512: str | None) -> AsyncIterator[LeaderStream]:
+    async def stream(self, url: str, *, sha256: str | None, sha512: str | None) -> AsyncGenerator[LeaderStream]:
         """The file at `url`, from the leader. Raises TransportError when the leader can't serve it."""
         params = {"url": url, **({"sha256": sha256} if sha256 else {}), **({"sha512": sha512} if sha512 else {})}
         query = urlencode(params, quote_via=quote, safe="")

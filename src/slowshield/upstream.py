@@ -13,7 +13,7 @@ import asyncio
 import fnmatch
 import logging
 import time
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import AsyncGenerator, AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import timedelta
@@ -231,7 +231,7 @@ class Upstream:
         raise UpstreamError(url, "too many redirects")
 
     @asynccontextmanager
-    async def stream(self, url: str, *, headers: dict[str, str] | None = None) -> AsyncIterator[StreamResponse]:
+    async def stream(self, url: str, *, headers: dict[str, str] | None = None) -> AsyncGenerator[StreamResponse]:
         """Streamed artifact GET (no decompression). Caller must check `.status`."""
         headers = dict(headers or {})
         for _hop in range(4):

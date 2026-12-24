@@ -36,7 +36,7 @@ DOCKER = "docker:29.8.2-dind@sha256:7dcdfc4a20246236f558175182ccace1eb15a41bd3eb
 BUILDKIT = "moby/buildkit:v0.33.1@sha256:cec9f139f45e93c5c69c60f8b07cfad9f43f4ef6b6a6cd917527fea5ff2e3dea"
 AL2023 = (
     "public.ecr.aws/amazonlinux/amazonlinux:2023"
-    "@sha256:12052e9b5d3fd85769abbdd863dd038e1890c9ace31d5fdbe1afa78eda97d061"
+    "@sha256:e21d9648cbc2158506b0f7568656266afcdc76d9cc2d122b4161ac5f3c549f89"
 )
 REFUSED = "slowshield: docker.io/library/brandnew:latest ("  # an hour old, nothing older: refused, not time-travelled
 
@@ -99,8 +99,9 @@ ctr images tag quay.io/prometheus/node-exporter:latest docker.io/x/y:1 >/dev/nul
 ctr images push --hosts-dir /etc/containerd/certs.d docker.io/x/y:1 2>&1 | tail -1
 """, tmp_path, privileged=True)  # fmt: skip
     assert "pulled" in out and "quay.io/prometheus/node-exporter:latest" in out
-    # containerd 2.2 shows the status line only; it must not have tried registry-1.docker.io next.
-    assert "slowshield:8080/v2/library/brandnew/manifests/latest?ns=docker.io: 403 Forbidden" in out
+    # SlowShield's refusal, as containerd now shows the registry's error (it used to show only the status line); it
+    # must not have tried registry-1.docker.io next.
+    assert "denied: " + REFUSED in out and "is too new" in out
     assert "registry-1.docker.io" not in out
     assert "no push hosts" in out  # pull-only: a registry you push to needs its own hosts.toml
 

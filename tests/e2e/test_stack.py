@@ -619,7 +619,8 @@ def test_the_image_makes_password_hashes(stack: Stack) -> None:
     """docs/authentication.md's first way to make SLOWSHIELD_AUTH_PASSWORD_HASH: the image's Python has scrypt."""
     from slowshield.auth import password
 
-    image = os.environ.get("SLOWSHIELD_IMAGE", "slowshield:ci")
+    # The stack's image, read when the session started: tests/conftest.py clears SLOWSHIELD_* before each test.
+    image = stack.env["SLOWSHIELD_IMAGE"]
     out = subprocess.run(
         ["docker", "run", "--rm", "-i", image, "auth", "hash-password"],
         input="correct horse battery staple\n", capture_output=True, text=True, check=True, timeout=120,

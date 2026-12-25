@@ -6,7 +6,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
-## [0.0.14] - 2026-12-25
+## [0.0.15] - 2026-12-25
+
+0.0.14 was tagged but never published: a release test read the image name after the test setup had cleared it, so
+the release stopped before any image was tagged. Its changes are released as 0.0.15.
 
 ### Added
 - UI sign-in with OpenID Connect ([#64](https://github.com/squirro/slowshield/issues/64), docs/authentication.md). Off

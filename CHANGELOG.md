@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.0.14] - 2026-12-25
+
 ### Added
 - UI sign-in with OpenID Connect ([#64](https://github.com/squirro/slowshield/issues/64), docs/authentication.md). Off
   by default: without `SLOWSHIELD_AUTH`, the UI stays public and read-only as before, and the package proxy never needs
@@ -14,13 +16,13 @@ All notable changes to this project are documented here. The format is based on
   Admin, from a list-valued claim (`SLOWSHIELD_OIDC_ROLES_CLAIM`) or verified-email rules, worked out again at every
   sign-in. `SLOWSHIELD_OIDC_REQUIRE_CLAIMS` refuses anyone whose claims don't match (`claim=value`; `claim=a|b` for
   either value, e.g. any of several roles). `SLOWSHIELD_UI_REQUIRE_LOGIN=true` sends anyone not signed in straight to
-  the IdP. Sessions live in the
-  database, and a silent check with the IdP every 15 minutes ends a session the IdP ended. Built only on what
-  Keycloak, Okta, Entra ID and Google Workspace all support; tested end to end with Keycloak.
+  the IdP. Sessions live in the database, and a silent check with the IdP every 15 minutes ends a session the IdP
+  ended; an outage the browser reports keeps a session for one more interval at most. Built only on what Keycloak,
+  Okta, Entra ID and Google Workspace all support; tested end to end with Keycloak.
 - Password sign-in (`SLOWSHIELD_AUTH=password`) for single-user deployments: the UI stays read-only, and a Sign in
   button makes the one configured user an Admin. The password is stored as an scrypt hash (Python's standard library,
   OWASP's parameters), made with `slowshield auth hash-password` or a line of `python3` as docs/authentication.md shows.
-  Failed sign-ins are slowed down and capped per address.
+  Failed sign-ins are slowed down and capped per address (per /64 network for IPv6).
 - Users and Activity pages for Admins: who signed in, with which role and why; sign-ins, refused sign-ins, sign-outs
   and admin actions, with a CSV export. Admins can disable a user on an instance (their sessions end at once).
 - Fast-tracks: an Admin releases a held-back version before its delay is up, with a message saying why; a User
@@ -41,6 +43,8 @@ All notable changes to this project are documented here. The format is based on
   hour's hold-down. Off by default: it gives up the floor's protection for the leader's exceptions.
 
 ### Changed
+- slowshield.org has a new design, and a page for each ecosystem: the supply-chain attacks it has seen, which of them
+  SlowShield's wait would have held back, and the setup. The guide has a new page on sign-in.
 - Dependencies released up to 2026-12-16 (the 7-day wait), among them cryptography 51.0.1, granian 2.8.10,
   msgspec 0.23.0, pyreqwest 0.16.0, starlette 1.10.0, uvloop 0.24.0 and OpenTelemetry 1.46.1. The images build on
   Amazon Linux 2023 2023.12.20261215.0. The website deploys with Wrangler 4.174.0.

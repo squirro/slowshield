@@ -1,4 +1,4 @@
-"""Render the social cards of the ecosystem pages (dev-only tooling).
+"""Render the social cards: the ecosystem pages', and brand/social-preview.svg / .png for all others (dev-only tooling).
 
     uv run --no-project --with fonttools --with uharfbuzz --with resvg-py python scripts/render_social.py
 
@@ -49,8 +49,13 @@ LOGO = 230  # px, square, centred between the brand row and the rule
 
 
 def logo(slug: str) -> str:
+    """The ecosystem card's logo, on the right between the brand row and the rule."""
     if slug not in LOGOS:
         return ""
+    return logo_at(slug, W - PAD - LOGO, 140 + (500 - 140 - LOGO) / 2, LOGO)
+
+
+def logo_at(slug: str, x: float, y: float, size: float) -> str:
     name, colour = LOGOS[slug]
     svg = (ROOT / "brand" / "ecosystems" / name).read_text(encoding="utf-8")
     d = re.search(r'<path d="([^"]+)"', svg)
@@ -61,8 +66,7 @@ def logo(slug: str) -> str:
         c = brand.mix(P["ink"], colour, t / 10)
         if brand.contrast(c, P["ground"]) >= 4.5:
             break
-    x, y = W - PAD - LOGO, 140 + (500 - 140 - LOGO) / 2
-    return f'<path fill="{c}" transform="translate({f(x)} {f(y)}) scale({f(LOGO / 24)})" d="{d.group(1)}"/>'
+    return f'<path fill="{c}" transform="translate({f(x)} {f(y)}) scale({f(size / 24)})" d="{d.group(1)}"/>'
 
 
 def plain(fragment: str) -> str:
@@ -174,7 +178,77 @@ def card(slug: str, name: str, tools: str) -> str:
     return brand.svg(inner, W, H, label)
 
 
+def home_headline() -> list[list[tuple[str, bool]]]:
+    """The home page's first headline (the one shown without JavaScript), as lines of words; True inside <em>."""
+    index = (WEBSITE / "src" / "index.html").read_text(encoding="utf-8")
+    m = re.search(r"<span data-hl[^>]*>(.*?)</span>", index, re.S)
+    if m is None:
+        raise SystemExit("src/index.html: no data-hl headline")
+    markup = re.sub(r'<br class="br-sm">', "", m.group(1))  # phone-only breaks
+    lines: list[list[tuple[str, bool]]] = []
+    em = False
+    for line in markup.split("<br>"):
+        words: list[tuple[str, bool]] = []
+        for part in re.split(r"(</?em>)", line):
+            if part in ("<em>", "</em>"):
+                em = part == "<em>"
+            else:
+                words.extend((w, em) for w in plain(part).split())
+        lines.append(words)
+    return lines
+
+
+def home_card() -> str:
+    """The card of the home page, the guide and every other page (1280 x 640, also GitHub's social preview): the
+    home page's headline, and the nine ecosystems' logos."""
+    w, h, pad = 1280, 640, 80
+    lines = home_headline()
+    grid, cell, gap = 3, 76, 30
+    side = grid * cell + (grid - 1) * gap
+    max_w = w - 2 * pad - side - 72
+    size = 100.0
+    while max(width(" ".join(word for word, _ in line), size) for line in lines) > max_w:
+        size -= 1
+    top = (
+        f'<g transform="translate({pad} 56)">{mark_body("mark", "m", fill=P["brand"])}</g>'
+        + wordmark(pad + 80, 102, 36, P)[0]
+    )
+    pill = "Open source · Self-hosted"
+    _, pill_w = text_el(pill, 650, 24, 0, 0, P["brand"])
+    pill_x = w - pad - pill_w - 36
+    top += (
+        f'<rect x="{f(pill_x)}" y="62" width="{f(pill_w + 36)}" height="50" rx="12" '
+        f'fill="{brand.mix(P["brand"], P["ground"], 0.18)}"/>' + text_el(pill, 650, 24, pill_x + 18, 95, P["brand"])[0]
+    )
+    lead = size * 1.08
+    block = lead * (len(lines) - 1) + size * 0.74
+    first = 150 + (530 - 150 - block) / 2 + size * 0.74
+    body = "".join(set_line(line, size, pad, first + i * lead) for i, line in enumerate(lines))
+    gx, gy = w - pad - side, 150 + (530 - 150 - side) / 2
+    art = "".join(
+        logo_at(slug, gx + (i % grid) * (cell + gap), gy + (i // grid) * (cell + gap), cell)
+        for i, slug in enumerate(LOGOS)
+    )
+    foot = (
+        f'<path d="M{pad} 540 H{w - pad}" stroke="{P["line"]}" stroke-width="2"/>'
+        + text_el(brand.TAGLINE, 500, 28, pad, 598, P["muted"])[0]
+        + text_el("slowshield.org", 600, 28, w - pad, 598, P["ink"], anchor="end")[0]
+    )
+    inner = (
+        f'<defs><radialGradient id="g" cx="0.12" cy="0.1" r="0.7"><stop offset="0" stop-color="{P["brand"]}" '
+        f'stop-opacity=".2"/><stop offset="1" stop-color="{P["brand"]}" stop-opacity="0"/></radialGradient></defs>'
+        f'<rect width="{w}" height="{h}" fill="{P["ground"]}"/><rect width="{w}" height="{h}" fill="url(#g)"/>'
+        + top + body + art + foot
+    )  # fmt: skip
+    headline = " ".join(word for line in lines for word, _ in line)
+    return brand.svg(inner, w, h, html.escape(f"SlowShield: {headline}", quote=True))
+
+
 def main() -> None:
+    svg = home_card()
+    (ROOT / "brand" / "social-preview.svg").write_text(svg, encoding="utf-8")
+    png = resvg_py.svg_to_bytes(svg_string=svg, width=1280, height=640)
+    (ROOT / "brand" / "png" / "social-preview.png").write_bytes(bytes(png))
     OUT.mkdir(parents=True, exist_ok=True)
     pages = sorted(p.stem for p in (WEBSITE / "landing" / "pages").glob("*.html"))
     info = cells()

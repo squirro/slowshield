@@ -292,37 +292,21 @@ def chevron_stream(x: float, cy: float, n: int, step: float, w: float, h: float,
     return "".join(out)
 
 
-def social_preview() -> str:
-    p = DARK
-    title, _ = wordmark(470, 250, 104, p)
-    tag, _ = text_el(TAGLINE, 650, 42, 474, 318, p["brand"])
-    l1, _ = text_el("Supply-chain shield for PyPI, npm, Go and Maven.", 400, 30, 474, 392, p["ink"])
-    l2, _ = text_el("Known-bad is blocked. Brand-new is held back.", 400, 30, 474, 436, p["muted"])
-    foot, _ = text_el("slowshield.org  ·  open source, Apache-2.0", 500, 22, 474, 560, p["muted"])
-    inner = (
-        f'<defs><radialGradient id="g" cx="0.22" cy="0.45" r="0.55"><stop offset="0" stop-color="{p["brand"]}" '
-        f'stop-opacity=".22"/><stop offset="1" stop-color="{p["brand"]}" stop-opacity="0"/></radialGradient></defs>'
-        f'<rect width="1280" height="640" fill="{p["ground"]}"/><rect width="1280" height="640" fill="url(#g)"/>'
-        + chevron_stream(28, 320, 3, 34, 20, 30, 9, p["brand"])
-        + f'<g transform="translate(118 128) scale(5.6)">{mark_body("mark", "m", fill=p["brand"])}</g>'
-        + title + tag + l1 + l2
-        + f'<path d="M474 500 H1200" stroke="{p["line"]}" stroke-width="2"/>' + foot
-    )  # fmt: skip
-    return svg(inner, 1280, 640, "SlowShield: safety through patience")
+# social-preview.svg (and its PNG) comes from scripts/render_social.py: the home page's headline and the ecosystems'
+# logos, in the style of the ecosystem pages' cards.
 
 
 def readme_banner(p: dict[str, str], dark: bool) -> str:
     x = 268
-    title, _ = wordmark(x, 132, 64, p)
-    tag, _ = text_el(TAGLINE, 650, 26, x + 2, 176, p["brand"])
-    sub, _ = text_el(
-        "A supply-chain shield for PyPI, npm, Go and Maven: known-bad is blocked, brand-new is held back.",
-        400,
-        19,
-        x + 2,
-        214,
-        p["muted"],
-    )
+    title, _ = wordmark(x, 116, 64, p)
+    tag, _ = text_el(TAGLINE, 650, 26, x + 2, 160, p["brand"])
+    l1, w1 = text_el("New releases wait a week, and releases reported as malicious are refused for good.", 400, 19,
+                     x + 2, 200, p["ink"])  # fmt: skip
+    l2, w2 = text_el("PyPI · npm · Go · Maven · crates.io · NuGet · Packagist · RubyGems · container images", 400, 19,
+                     x + 2, 230, p["muted"])  # fmt: skip
+    if max(w1, w2) > 1200 - x - 40:
+        raise SystemExit("readme banner: a line is too wide")
+    sub = l1 + l2
     inner = (
         f'<rect width="1200" height="280" rx="20" fill="{p["surface"] if not dark else p["ground"]}"/>'
         + chevron_stream(18, 140, 3, 20, 11, 17, 5, p["brand"])
@@ -492,7 +476,6 @@ def main() -> None:
         "lockup-stacked-dark.svg": lockup_stacked(DARK),
         "wordmark.svg": wordmark_svg(LIGHT),
         "wordmark-dark.svg": wordmark_svg(DARK),
-        "social-preview.svg": social_preview(),
         "readme-banner.svg": readme_banner(LIGHT, dark=False),
         "readme-banner-dark.svg": readme_banner(DARK, dark=True),
         "x-header.svg": x_header(),

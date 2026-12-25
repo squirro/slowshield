@@ -52,6 +52,7 @@ BRAND_DOWNLOADS = (
     "tokens.css", "png/favicon.ico", "png/icon-32.png", "png/icon-180.png", "png/icon-192.png", "png/icon-512.png",
     "png/social-preview.png", "fonts/SchibstedGrotesk-VF.ttf", "fonts/OFL.txt",
 )  # fmt: skip
+SOCIAL_CARD = "https://slowshield.org/assets/social-preview.png"  # og:image of every page but the ecosystem pages
 TOKENS_MARKER = "/* @tokens */"
 PALETTE_MARKER = "<!-- @palette -->"
 SPRITE_MARKER = "<!-- @sprite -->"
@@ -670,11 +671,14 @@ def build(out: Path, *, write_skill: bool = False, release: str = DEFAULT_RELEAS
     write_agent_files(out, docs_md, snippet_errors, write_skill=write_skill, release=release)
     write_sitemap(out, render_landing(out, snippet_errors, release))
     partials = {m: (PARTIALS / f).read_text(encoding="utf-8").strip() for m, f in PARTIAL_MARKERS.items()}
+    # The shared social card, versioned by content so X and others refetch it when it changes.
+    card = BRAND / "png" / "social-preview.png"
+    card_url = f"{SOCIAL_CARD}?v={hashlib.sha256(card.read_bytes()).hexdigest()[:10]}"
     for page in out.rglob("*.html"):
         text = page.read_text(encoding="utf-8")
         rel = page.relative_to(out).as_posix()
         new = SNIPPET_MARKER.sub(lambda m, name=page.name: snippet(snippets, m, name, snippet_errors), text)
-        new = apply_partials(new, rel, partials)
+        new = apply_partials(new, rel, partials).replace(f'content="{SOCIAL_CARD}"', f'content="{card_url}"')
         new = fill(new.replace(SPRITE_MARKER, sprite), release)
         if new != text:
             page.write_text(new, encoding="utf-8")

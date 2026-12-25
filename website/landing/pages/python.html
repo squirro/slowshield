@@ -1,0 +1,143 @@
+<!-- title: PyPI proxy against supply-chain attacks — SlowShield for Python | description: SlowShield is a free, self-hosted PyPI proxy for pip, uv, Poetry, PDM and Pipenv. New releases wait 7 days, releases reported as malicious are refused for good, and every file is verified, so a breached maintainer account can't reach your builds. -->
+<section class="hero">
+  <div class="hero-copy">
+    <p class="kicker"><span>SlowShield for Python</span><span>PyPI</span><span>pip · uv · Poetry · PDM · Pipenv</span></p>
+    <h1>A PyPI proxy that keeps <em>poisoned releases</em> off your machines.</h1>
+  </div>
+  <div class="hero-side">
+    <p class="lede">When a maintainer's token leaks, the attacker's release looks like any other patch release and pip
+      installs it within minutes. SlowShield holds every new file back for 7 days, refuses it for good once it is
+      reported, and checks every download against PyPI's digest.</p>
+    <div class="cmd"><pre><code>export PIP_INDEX_URL=https://slowshield.example.com/pypi/simple/</code></pre><button class="copy" type="button" data-copy>Copy</button></div>
+    <p class="links"><a href="/docs/python/">Python guide →</a><a href="/#try">Try it on your laptop</a></p>
+  </div>
+</section>
+
+<dl class="facts">
+  <div><dt>Index</dt><dd><code>/pypi/simple/</code>, PEP 503 and 691</dd></div>
+  <div><dt>Held back</dt><dd>Each file, by its own upload time</dd></div>
+  <div><dt>Reported releases</dt><dd>HTTP 451, for good</dd></div>
+  <div><dt>Brand-new packages</dt><dd>Served and recorded (fail-open)</dd></div>
+</dl>
+
+<section class="sec" id="attacks">
+  <div class="sec-head">
+    <div>
+      <h2>Trusted Python packages, poisoned at the source.</h2>
+      <p class="lead">The attacker doesn't need a typo in your requirements file. They need one maintainer's token, CI
+        secret or release pipeline, and the next release of a package you already trust does the rest.</p>
+    </div>
+  </div>
+  <ol class="incidents">
+    <li><time datetime="2026-03">Mar 2026</time><div>
+      <p><strong>LiteLLM 1.82.7 and 1.82.8.</strong> Attackers who had compromised the Trivy security scanner took
+        LiteLLM's PyPI publish token from the CI job that ran it. The releases stole credentials on install and were
+        downloaded more than 119,000 times before PyPI removed them.</p>
+      <p class="inc-meta"><span class="pill p-held">held by the wait</span> live 2 h 32 min ·
+        <a href="https://blog.pypi.org/posts/2026-04-02-incident-report-litellm-telnyx-supply-chain-attack/" rel="noopener noreferrer">PyPI incident report</a></p></div></li>
+    <li><time datetime="2026-03">Mar 2026</time><div>
+      <p><strong>telnyx 4.87.1 and 4.87.2.</strong> The same campaign, the same way in: a stolen publish token and a
+        credential stealer in an ordinary-looking patch release.</p>
+      <p class="inc-meta"><span class="pill p-held">held by the wait</span> live 3 h 42 min ·
+        <a href="https://blog.pypi.org/posts/2026-04-02-incident-report-litellm-telnyx-supply-chain-attack/" rel="noopener noreferrer">PyPI incident report</a></p></div></li>
+    <li><time datetime="2024-12">Dec 2024</time><div>
+      <p><strong>Ultralytics 8.3.41, 8.3.42, 8.3.45 and 8.3.46.</strong> A crafted pull request poisoned the project's
+        GitHub Actions cache and its release build; later releases used a leftover API token. Each shipped a
+        cryptominer to everyone who installed it.</p>
+      <p class="inc-meta"><span class="pill p-held">held by the wait</span> each live 1 to 12 h ·
+        <a href="https://blog.pypi.org/posts/2024-12-11-ultralytics-attack-analysis/" rel="noopener noreferrer">PyPI analysis</a></p></div></li>
+  </ol>
+  <p class="inc-note muted">Each of these was removed within hours. With a 7-day wait, installs would have kept getting
+    the release before it.</p>
+</section>
+
+<section class="sec" id="how">
+  <div class="sec-head">
+    <div>
+      <h2>Same index protocol, same lockfiles, same hashes.</h2>
+      <p class="lead">SlowShield serves PyPI as a standard package index. Every tool that takes an index URL works with
+        it, and so does what installs through them: <code>uvx</code>, <code>pipx</code>, pre-commit hooks.</p>
+    </div>
+  </div>
+  <ul class="points points-2">
+    <li><strong>Files wait, not just versions.</strong> Each wheel and sdist becomes installable 7 days after its own
+      upload time (PEP 700), which PyPI sets and authors can't. A wheel added to an old release waits too.</li>
+    <li><strong>Resolvers pick an older release.</strong> A release none of whose files is old enough is left out of the
+      index, so <code>pip install</code> gets the newest release that has one.</li>
+    <li><strong>A lockfile that names a held file</strong> gets <code>403</code> with <code>Retry-After</code> and the
+      time it becomes available, instead of the file.</li>
+    <li><strong>Hashes don't change.</strong> SlowShield serves PyPI's files byte for byte, so
+      <code>--require-hashes</code> keeps working. <code>uv.lock</code> and <code>Pipfile.lock</code> record the index
+      URL too: lock with SlowShield in place so they name it.</li>
+    <li><strong>Brand-new packages</strong> none of whose files is old enough are served and recorded as fail-open,
+      unless your administrator sets <code>fail_open = false</code>. pip's and uv's own release age close that gap.</li>
+    <li><strong>An urgent fix</strong> can be let through early by an administrator, with one line of configuration.</li>
+  </ul>
+</section>
+
+<section class="sec" id="setup">
+  <div class="sec-head">
+    <div>
+      <h2>A few lines in your shell profile, a build argument in your Dockerfile.</h2>
+      <p class="lead">pip and uv read environment variables, so these lines cover them in every new terminal. Poetry,
+        PDM and Pipenv take one setting each; the <a href="/docs/python/">Python guide</a> has them all, with the
+        version each tool's own release age needs.</p>
+    </div>
+  </div>
+  <ol class="steps-list">
+    <li>
+      <div><h3><span>1</span>Your shell</h3><p>bash on Linux here; your instance's Setup page has bash on macOS, zsh
+        and fish, with its address filled in.</p></div>
+      <div class="side"><!-- @example shell.bash --></div>
+    </li>
+    <li>
+      <div><h3><span>2</span>Docker builds</h3><p>A build doesn't read your shell profile. An <code>ARG</code> is visible
+        to <code>RUN</code> and isn't kept in the image.</p></div>
+      <div class="side"><div class="code"><pre><code>FROM python:3.13-slim
+ARG PIP_INDEX_URL=https://slowshield.example.com/pypi/simple/
+# uv: ARG UV_DEFAULT_INDEX=https://slowshield.example.com/pypi/simple/
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt</code></pre><button class="copy" type="button" data-copy>Copy</button></div></div>
+    </li>
+    <li>
+      <div><h3><span>3</span>Close the way around it</h3><p>Block pypi.org and files.pythonhosted.org at the firewall for
+        machines that should only use SlowShield, so an <code>--extra-index-url</code> fails loudly instead of quietly
+        going around it.</p></div>
+      <div class="side"><p class="muted">pip picks the best version across all indexes it is given, so an extra index
+        pointing at pypi.org skips the delay. Use extra indexes for private packages only.</p></div>
+    </li>
+  </ol>
+</section>
+
+<section class="sec" id="faq">
+  <div class="sec-head">
+    <div><h2>Python questions, answered.</h2></div>
+  </div>
+  <div class="faq">
+    <details class="faq-item"><summary>Isn't pip's or uv's own release age enough?</summary>
+      <p>Turn it on as well: <code>PIP_UPLOADED_PRIOR_TO</code> needs pip 26.1, uv's <code>exclude-newer</code> uv
+        0.9.17. It works on the machines that have it set. SlowShield applies the same rule to every laptop, CI runner
+        and Docker build, also the ones without the setting, and refuses reported releases even after the delay.</p></details>
+    <details class="faq-item"><summary>Does it work with uv, Poetry, PDM and Pipenv?</summary>
+      <p>Yes. SlowShield is a standard index (PEP 503 and PEP 691), so every tool that takes an index URL uses it. The
+        Python guide has each tool's setting.</p></details>
+    <details class="faq-item"><summary>What happens when I need a release that is still held back?</summary>
+      <p>An administrator can let one version through early in the configuration. Everyone else keeps
+        getting the newest release that is old enough, so builds don't break while they wait.</p></details>
+    <details class="faq-item"><summary>Do lockfile hashes still match?</summary>
+      <p>Yes. SlowShield serves PyPI's files byte for byte and checks each against PyPI's own digest and the
+        fingerprint it recorded the first time, so the hashes in your lockfile stay the same.</p></details>
+    <details class="faq-item"><summary>Does it replace an artifact repository manager?</summary>
+      <p>For keeping releases out until they are trustworthy, yes: one small container, no database server. It doesn't
+        host your private packages; keep those on a private index and use it for them only.</p></details>
+  </div>
+</section>
+
+<section class="sec" id="more">
+  <div class="next">
+    <a href="/docs/python/">Python guide<span>Every tool's setting, CI, Docker and the limits</span></a>
+    <a href="/#how">How it works<span>The attack, step by step, with and without SlowShield</span></a>
+    <a href="/#get-started">Get started<span>Run it for your team in three steps</span></a>
+  </div>
+</section>

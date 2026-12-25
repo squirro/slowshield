@@ -1,12 +1,13 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SlowShield brand guide</title>
 <meta name="description" content="How to use the SlowShield mark, lockups, colours, type, motion and voice. Downloads included.">
-<meta name="theme-color" content="#060915">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#f2f4fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#060915" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
 <link rel="canonical" href="https://slowshield.org/brand/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="SlowShield">
@@ -20,23 +21,16 @@
 </head>
 <body class="guide">
 <!-- @sprite -->
-<a class="skip" href="#main">Skip to content</a>
-
-<header class="nav">
-  <a class="nav-brand" href="/" aria-label="SlowShield home">
-    <svg class="nav-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#ss-mark"/></svg>
-    <span>Slow<b>Shield</b></span>
-  </a>
-  <nav aria-label="Guide sections">
-    <a href="#mark">Mark</a>
-    <a href="#lockups">Lockups</a>
-    <a href="#colour">Colour</a>
-    <a href="#type">Type</a>
-    <a href="#motion">Motion</a>
-    <a href="#voice">Voice</a>
-    <a href="#downloads" class="nav-cta">Downloads</a>
-  </nav>
-</header>
+<!-- @header -->
+<nav class="guide-nav wrap" aria-label="Guide sections">
+  <a href="#mark">Mark</a>
+  <a href="#lockups">Lockups</a>
+  <a href="#colour">Colour</a>
+  <a href="#type">Type</a>
+  <a href="#motion">Motion</a>
+  <a href="#voice">Voice</a>
+  <a href="#downloads">Downloads</a>
+</nav>
 
 <main id="main">
 
@@ -338,14 +332,7 @@
 </section>
 </main>
 
-<footer class="footer">
-  <div class="footer-brand"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#ss-mark"/></svg> <span>SlowShield — <em>safety through patience</em></span></div>
-  <nav aria-label="Footer">
-    <a href="/">Home</a>
-    <a href="/changelog/">Changelog</a>
-    <a href="https://github.com/squirro/slowshield" rel="noopener noreferrer">GitHub</a>
-  </nav>
-  <p class="fine">SlowShield is open source under the Apache-2.0 licence and maintained by Squirro. Schibsted Grotesk © The Schibsted Grotesk Project Authors, SIL OFL 1.1.</p>
-</footer>
+<p class="wrap small muted guide-credit">Schibsted Grotesk © The Schibsted Grotesk Project Authors, SIL OFL 1.1.</p>
+<!-- @footer -->
 </body>
 </html>

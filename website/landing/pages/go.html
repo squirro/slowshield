@@ -1,0 +1,126 @@
+<!-- title: GOPROXY against supply-chain attacks — SlowShield for Go | description: SlowShield is a free, self-hosted GOPROXY. New module versions wait 7 days, versions reported as malicious are refused for good, and every .mod and .zip is checked against the checksum database, so a compromised module can't reach your builds. -->
+<section class="hero">
+  <div class="hero-copy">
+    <p class="kicker"><span>SlowShield for Go</span><span>GOPROXY</span><span>go get · go mod download</span></p>
+    <h1>A GOPROXY that keeps <em>compromised modules</em> out of your builds.</h1>
+  </div>
+  <div class="hero-side">
+    <p class="lede">A Go module is whatever its repository says on the day you fetch it. SlowShield times every
+      version from when proxy.golang.org first stored it, picks the newest one that is a week old for
+      <code>@latest</code>, and checks every file against the checksum database.</p>
+    <div class="cmd"><pre><code>go env -w GOPROXY=https://slowshield.example.com/go</code></pre><button class="copy" type="button" data-copy>Copy</button></div>
+    <p class="links"><a href="/docs/go/">Go guide →</a><a href="/#try">Try it on your laptop</a></p>
+  </div>
+</section>
+
+<dl class="facts">
+  <div><dt>Proxy</dt><dd><code>/go</code>, the GOPROXY protocol</dd></div>
+  <div><dt>Publish time</dt><dd>When proxy.golang.org stored it, never the commit date</dd></div>
+  <div><dt>Checksums</dt><dd>sum.golang.org, passed through and checked</dd></div>
+  <div><dt>Second layer</dt><dd>None in the go command: SlowShield is it</dd></div>
+</dl>
+
+<section class="sec" id="attacks">
+  <div class="sec-head">
+    <div>
+      <h2>Go modules, poisoned where they are fetched from.</h2>
+      <p class="lead">A Go module is a tag on a repository, so the way in is a repository: a stolen GitHub token, or a
+        lookalike module path one character off. Once the module mirror has stored a version, it keeps serving those
+        bytes, whatever the repository shows later.</p>
+    </div>
+  </div>
+  <ol class="incidents">
+    <li><time datetime="2025-02">Feb 2025</time><div>
+      <p><strong>github.com/boltdb-go/bolt v1.3.1</strong>, a lookalike of the widely used boltdb/bolt, with a backdoor
+        that ran remote commands. After the module mirror stored it in 2021, the attacker moved the tag on GitHub to
+        clean code, so anyone reading the source saw nothing while the mirror kept serving the backdoor.</p>
+      <p class="inc-meta"><span class="pill p-bad">refused once reported</span> live about 3 years ·
+        <a href="https://socket.dev/blog/malicious-package-exploits-go-module-proxy-caching-for-persistence" rel="noopener noreferrer">Socket</a></p></div></li>
+  </ol>
+  <p class="inc-note muted">No takeover of a Go maintainer's repository has been documented yet. The worms that hit npm
+    and PyPI in 2025 and 2026 stole GitHub credentials from the machines they ran on, and a GitHub token is the way into a Go module.
+    A wait wouldn't have stopped this backdoor, which hid for three years; refusing it once reported does
+    (GO-2025-3451).</p>
+</section>
+
+<section class="sec" id="how">
+  <div class="sec-head">
+    <div>
+      <h2>A standard GOPROXY, with the checksum database in the loop.</h2>
+      <p class="lead">The go command talks to SlowShield for modules and for sum.golang.org, so it needs no other route
+        out. Private modules keep bypassing it through <code>GOPRIVATE</code>.</p>
+    </div>
+  </div>
+  <ul class="points points-2">
+    <li><strong>A time authors can't set.</strong> A version's publish time is when proxy.golang.org first stored it.
+      The commit time in <code>.info</code> can be backdated, so it is never used.</li>
+    <li><strong><code>@latest</code> moves back.</strong> <code>go get pkg@latest</code> and version queries pick the
+      newest version that is old enough: newer ones are left out of <code>@v/list</code>.</li>
+    <li><strong>go.mod pins exact versions.</strong> A requirement that is too new fails with <code>403</code>, and the
+      go command prints SlowShield's message with the date it becomes available.</li>
+    <li><strong>Every <code>.mod</code> and <code>.zip</code> is checked</strong> against the checksum database and the
+      fingerprint SlowShield recorded the first time, which also protects builds that set
+      <code>GOSUMDB=off</code>.</li>
+    <li><strong>Reported versions</strong> from the OSV and GitHub feeds are refused with <code>451</code>.</li>
+    <li><strong>Toolchains too.</strong> <code>GOTOOLCHAIN</code> downloads are modules, so a newer Go comes through
+      SlowShield like any other module.</li>
+  </ul>
+</section>
+
+<section class="sec" id="setup">
+  <div class="sec-head">
+    <div>
+      <h2>One <code>GOPROXY</code>, without <code>,direct</code>.</h2>
+      <p class="lead">With <code>,direct</code>, the go command fetches from the origin whenever the proxy answers 404
+        or 410; with <code>|</code>, on any error. Leave both out, and leave <code>GOSUMDB</code> at its default.</p>
+    </div>
+  </div>
+  <!-- @tools go -->
+  <ol class="steps-list">
+    <li>
+      <div><h3><span>1</span>Docker builds</h3><p>The official images don't set <code>GOPROXY</code>, so a build
+        argument is what the go command uses.</p></div>
+      <div class="side"><div class="code"><pre><code>FROM golang:1.25 AS build
+ARG GOPROXY=https://slowshield.example.com/go
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -o /app .</code></pre><button class="copy" type="button" data-copy>Copy</button></div></div>
+    </li>
+    <li>
+      <div><h3><span>2</span>Close the way around it</h3><p>Block proxy.golang.org and sum.golang.org at the firewall for
+        machines that should only use SlowShield.</p></div>
+      <div class="side"><p class="muted">The go command has no release-age setting of its own, so SlowShield is the
+        only layer between a new tag and your build.</p></div>
+    </li>
+  </ol>
+</section>
+
+<section class="sec" id="faq">
+  <div class="sec-head">
+    <div><h2>Go questions, answered.</h2></div>
+  </div>
+  <div class="faq">
+    <details class="faq-item"><summary>Doesn't the checksum database already protect me?</summary>
+      <p>It proves that everyone gets the same bytes for a version, including a malicious version. It can't tell
+        whether that version is safe. SlowShield adds the wait, so a malicious version is usually reported before it
+        reaches you, and refuses it for good once it is.</p></details>
+    <details class="faq-item"><summary>Why not use the commit date?</summary>
+      <p>The author sets it and can backdate it. SlowShield uses the time proxy.golang.org first stored the version,
+        which the author can't change.</p></details>
+    <details class="faq-item"><summary>What happens when go.mod needs a version that is still held?</summary>
+      <p>The build fails with <code>403</code> and SlowShield's message: when the version was published and when it
+        becomes available. Use an older version, or ask your administrator to let that one through early.</p></details>
+    <details class="faq-item"><summary>Do private modules still work?</summary>
+      <p>Yes. Modules listed in <code>GOPRIVATE</code> bypass the proxy, as they do today.</p></details>
+  </div>
+</section>
+
+<section class="sec" id="more">
+  <div class="next">
+    <a href="/docs/go/">Go guide<span>Setup, CI, Docker and the limits</span></a>
+    <a href="/#how">How it works<span>The attack, step by step, with and without SlowShield</span></a>
+    <a href="/#get-started">Get started<span>Run it for your team in three steps</span></a>
+  </div>
+</section>

@@ -4,6 +4,9 @@
 
 Stdlib only, Python 3.9 or later.
 * copies website/src and the brand assets it needs,
+* puts the shared header and footer (website/partials) into every page,
+* renders one landing page per ecosystem (website/landing) into /<slug>/, each with its own social card
+  (website/src/assets/social, drawn by scripts/render_social.py) and its questions as FAQ structured data,
 * renders the guide (website/docs) into /docs/, with each tool's settings from the product's own snippets, and the
   same pages as Markdown for agents: /docs/**/index.md, /llms.txt, /llms-full.txt and the Agent Skill's references
   (plugins/slowshield/skills/slowshield, served at /skills/; `--write-skill` updates the committed copy),
@@ -22,6 +25,7 @@ import argparse
 import hashlib
 import html
 import importlib.util
+import json
 import re
 import shutil
 import sys
@@ -67,13 +71,26 @@ DOCS = HERE / "docs"
 DOCS_NAV = (
     ("", "Overview"), ("python", "Python"), ("javascript", "JavaScript"), ("go", "Go"), ("java", "Java"),
     ("rust", "Rust"), ("csharp", "C#"), ("php", "PHP"), ("ruby", "Ruby"), ("containers", "Container images"),
-    ("container-builds", "Building images"), ("shieldwall", "Shield wall"), ("agents", "Agents"),
+    ("container-builds", "Building images"), ("shieldwall", "Shield wall"), ("sign-in", "Sign-in"),
+    ("agents", "Agents"),
 )  # fmt: skip
 EXAMPLE = "https://slowshield.example.com"
 EXAMPLE_REGISTRIES = (
     "docker.io", "gcr.io", "ghcr.io", "mcr.microsoft.com", "public.ecr.aws", "quay.io", "registry.k8s.io",
 )  # fmt: skip
 DOCS_MARKER = re.compile(r"<!-- @(tools|example) ([a-z.-]+) -->")
+# One landing page per ecosystem at /<slug>/: website/landing/pages/<slug>.html in website/landing/layout.html, with
+# the guide's includes and FAQ structured data from its <details class="faq-item">.
+LANDING = HERE / "landing"
+LANDING_PAGES = (
+    "python", "javascript", "go", "java", "rust", "csharp", "php", "ruby", "containers",
+)  # fmt: skip
+_FAQ = re.compile(r'<details class="faq-item"><summary>(.*?)</summary>(.*?)</details>', re.S)
+# The header and footer every page shares, from website/partials.
+PARTIALS = HERE / "partials"
+PARTIAL_MARKERS = {"<!-- @header -->": "header.html", "<!-- @footer -->": "footer.html"}
+# Header links marked as the current page on every page below them.
+NAV_SECTIONS = ("/docs/", "/changelog/")
 # The Agent Skill: SKILL.md is written by hand, its references are the guide's pages as Markdown.
 SKILL = HERE.parent / "plugins" / "slowshield" / "skills" / "slowshield"
 SKILL_PAGES = (
@@ -307,6 +324,101 @@ def render_docs(out: Path, errors: list[str], release: str) -> dict[str, tuple[s
         )
         docs_md[slug] = (head.group(1), head.group(2), md, skill_md)
     return docs_md
+
+
+def faq_jsonld(body: str) -> str:
+    """FAQPage structured data from a page's <details class="faq-item"> entries, so the questions on the page and in
+    the data can't drift."""
+
+    def plain(fragment: str) -> str:
+        return html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", fragment))).strip()
+
+    entries = [
+        {"@type": "Question", "name": plain(q), "acceptedAnswer": {"@type": "Answer", "text": plain(a)}}
+        for q, a in _FAQ.findall(body)
+    ]
+    if not entries:
+        return ""
+    data = json.dumps({"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": entries}, ensure_ascii=False)
+    data = data.replace("</", "<\\/")  # never closes the script element
+    return f'<script type="application/ld+json">{data}</script>'
+
+
+def render_landing(out: Path, errors: list[str], release: str) -> list[str]:
+    """website/landing/pages/<slug>.html, each starting with `<!-- title: … | description: … -->`, into /<slug>/.
+    Returns the URLs it wrote."""
+    layout = (LANDING / "layout.html").read_text(encoding="utf-8")
+    parts = docs_parts()
+    pages = {p.stem: p for p in (LANDING / "pages").glob("*.html")}
+    errors.extend(f"landing: {s}.html is in LANDING_PAGES but missing" for s in LANDING_PAGES if s not in pages)
+    errors.extend(f"landing: {s}.html isn't in LANDING_PAGES" for s in pages if s not in LANDING_PAGES)
+    urls = []
+    for slug in LANDING_PAGES:
+        if slug not in pages:
+            continue
+        text = pages[slug].read_text(encoding="utf-8")
+        head = re.match(r"<!-- title: (.+?) \| description: (.+?) -->\n", text)
+        if head is None:
+            errors.append(f"landing/{slug}.html: first line must be <!-- title: … | description: … -->")
+            continue
+        body = text[head.end() :]
+
+        def include(m: re.Match[str], slug: str = slug) -> str:
+            key = f"{m.group(1)}.{m.group(2)}"
+            if key not in parts:
+                errors.append(f"landing/{slug}.html: unknown include {key!r}")
+                return m.group(0)
+            return parts[key]
+
+        body = fill(DOCS_MARKER.sub(include, body), release)
+        url = f"https://slowshield.org/{slug}/"
+        # The page's social card (scripts/render_social.py), versioned by content so X and others refetch it.
+        card = SRC / "assets" / "social" / f"{slug}.png"
+        h1 = re.search(r"<h1>(.*?)</h1>", body, re.S)
+        if not card.is_file() or h1 is None:
+            errors.append(f"landing/{slug}.html: needs an <h1> and assets/social/{slug}.png (scripts/render_social.py)")
+            continue
+        version = hashlib.sha256(card.read_bytes()).hexdigest()[:10]
+        page = (
+            layout.replace("{{title}}", html.escape(head.group(1)))
+            .replace("{{description}}", html.escape(head.group(2)))
+            .replace("{{og_image}}", f"https://slowshield.org/assets/social/{slug}.png?v={version}")
+            .replace("{{og_image_alt}}", html.escape(" ".join(re.sub(r"<[^>]+>", "", h1.group(1)).split())))
+            .replace("{{canonical}}", url)
+            .replace("{{jsonld}}", faq_jsonld(body))
+            .replace("{{body}}", body)
+        )
+        dest = out / slug / "index.html"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(page, encoding="utf-8")
+        urls.append(url)
+    return urls
+
+
+def write_sitemap(out: Path, landing: list[str]) -> None:
+    """Every indexed page: home, the ecosystem pages, the guide and the changelog."""
+    urls = ["https://slowshield.org/", *landing, "https://slowshield.org/docs/"]
+    urls += [f"https://slowshield.org/docs/{s}/" for s, _ in DOCS_NAV if s]
+    urls.append("https://slowshield.org/changelog/")
+    body = "\n".join(f"  <url><loc>{u}</loc><changefreq>weekly</changefreq></url>" for u in urls)
+    (out / "sitemap.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{body}\n</urlset>\n',
+        encoding="utf-8",
+    )
+
+
+def apply_partials(text: str, rel: str, partials: dict[str, str]) -> str:
+    """The shared header and footer, with the header's link to the page's section marked as current."""
+    for marker, partial in partials.items():
+        value = partial
+        if marker == "<!-- @header -->":
+            url = "/" + rel.removesuffix("index.html")
+            for section in NAV_SECTIONS:
+                if url.startswith(section):
+                    value = value.replace(f'href="{section}"', f'href="{section}" aria-current="page"', 1)
+        text = text.replace(marker, value)
+    return text
 
 
 def write_agent_files(
@@ -556,9 +668,13 @@ def build(out: Path, *, write_skill: bool = False, release: str = DEFAULT_RELEAS
     docs_md = render_docs(out, snippet_errors, release)
     render_changelog(out / "changelog" / "index.html", snippet_errors, release)
     write_agent_files(out, docs_md, snippet_errors, write_skill=write_skill, release=release)
+    write_sitemap(out, render_landing(out, snippet_errors, release))
+    partials = {m: (PARTIALS / f).read_text(encoding="utf-8").strip() for m, f in PARTIAL_MARKERS.items()}
     for page in out.rglob("*.html"):
         text = page.read_text(encoding="utf-8")
+        rel = page.relative_to(out).as_posix()
         new = SNIPPET_MARKER.sub(lambda m, name=page.name: snippet(snippets, m, name, snippet_errors), text)
+        new = apply_partials(new, rel, partials)
         new = fill(new.replace(SPRITE_MARKER, sprite), release)
         if new != text:
             page.write_text(new, encoding="utf-8")

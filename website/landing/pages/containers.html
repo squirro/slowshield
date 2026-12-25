@@ -1,0 +1,134 @@
+<!-- title: Container registry proxy against supply-chain attacks — SlowShield for container images | description: SlowShield is a free, self-hosted pull-through proxy for Docker Hub, GHCR, Quay, registry.k8s.io and more. Tags lag a week behind, images the registry takes down stop being served, and every layer is verified. Works with containerd, Kubernetes, Docker and Podman. -->
+<section class="hero">
+  <div class="hero-copy">
+    <p class="kicker"><span>SlowShield for container images</span><span>Docker Hub · GHCR · Quay · registry.k8s.io</span><span>containerd · Kubernetes · Docker · Podman</span></p>
+    <h1>A registry proxy that keeps <em>poisoned images</em> off your nodes.</h1>
+  </div>
+  <div class="hero-side">
+    <p class="lede">A tag is a pointer, and whoever can push can move it. SlowShield resolves every tag to the newest
+      digest it has pointed to for 7 days, stops serving images the registry takes down, and verifies every manifest and
+      layer. <code>FROM nginx:latest</code> keeps working, about a week behind.</p>
+    <div class="code"><pre><code># /etc/containerd/certs.d/_default/hosts.toml
+server = "https://slowshield.example.com"
+capabilities = ["pull", "resolve"]</code></pre><button class="copy" type="button" data-copy>Copy</button></div>
+    <p class="links"><a href="/docs/containers/">Container images guide →</a><a href="/docs/container-builds/">Building images</a></p>
+  </div>
+</section>
+
+<dl class="facts">
+  <div><dt>Registries</dt><dd>Docker Hub, GHCR, Quay, registry.k8s.io, gcr.io, MCR, ECR Public</dd></div>
+  <div><dt>Tags</dt><dd>The newest digest that is 7 days old</dd></div>
+  <div><dt>Takedowns</dt><dd>Followed within minutes</dd></div>
+  <div><dt>Layers</dt><dd>Checked while they stream</dd></div>
+</dl>
+
+<section class="sec" id="attacks">
+  <div class="sec-head">
+    <div>
+      <h2>A tag you trust, pointing at an image you didn't.</h2>
+      <p class="lead">Images run with whatever access you give the container: cluster credentials, cloud tokens, the CI
+        runner's secrets. One stolen push token is enough to move a popular tag to a poisoned image.</p>
+    </div>
+  </div>
+  <ol class="incidents">
+    <li><time datetime="2026-04">Apr 2026</time><div>
+      <p><strong>checkmarx/kics.</strong> With valid publisher credentials, attackers overwrote the <code>v2.1.20</code>,
+        <code>alpine</code>, <code>debian</code> and <code>latest</code> tags and added a fake <code>v2.1.21</code>. The
+        modified scanner sent its reports, secrets included, to an attacker's domain.</p>
+      <p class="inc-meta"><span class="pill p-held">held: tags moved</span>
+        <a href="https://socket.dev/blog/checkmarx-supply-chain-compromise" rel="noopener noreferrer">Socket</a></p></div></li>
+    <li><time datetime="2026-03">Mar 2026</time><div>
+      <p><strong>aquasec/trivy 0.69.4 to 0.69.6.</strong> Credentials left over from an incomplete rotation after an
+        earlier breach let attackers push an infostealer to Docker Hub, GHCR and ECR, <code>latest</code> included. The same
+        breach led to the LiteLLM attack on PyPI.</p>
+      <p class="inc-meta"><span class="pill p-held">held by the wait</span> live 3 to 10 h ·
+        <a href="https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23" rel="noopener noreferrer">Trivy advisory</a></p></div></li>
+    <li><time datetime="2024-03">Mar 2024</time><div>
+      <p><strong>xz-utils 5.6.0 and 5.6.1.</strong> A contributor spent years earning maintainer rights, then added a
+        backdoor for sshd that reached pre-release Linux distributions.</p>
+      <p class="inc-meta"><span class="pill p-bad">blocked by an administrator</span> found after 5 weeks ·
+        <a href="https://www.openwall.com/lists/oss-security/2024/03/29/4" rel="noopener noreferrer">oss-security</a></p></div></li>
+  </ol>
+  <p class="inc-note muted">A tag is held when it moves to a new digest, not only when a new tag appears. No malware feed
+    covers images, so for a backdoor that hides for weeks, like xz, the lever is a block in SlowShield's
+    configuration.</p>
+</section>
+
+<section class="sec" id="how">
+  <div class="sec-head">
+    <div>
+      <h2>Tags lag behind; digests are checked.</h2>
+      <p class="lead">SlowShield serves images at <code>/v2/</code> as a pull-through mirror. containerd, Docker's
+        default image store and Podman only ever ask SlowShield, with the settings in the guide.</p>
+    </div>
+  </div>
+  <ul class="points points-2">
+    <li><strong>Tags lag behind.</strong> A tag resolves to the newest digest it has pointed to for 7 days. The time comes
+      from the registry where it keeps one, and from SlowShield's own first sight, whichever is earlier.</li>
+    <li><strong>A pinned digest that is too new</strong> is refused, not swapped for an older one.</li>
+    <li><strong>Takedowns propagate.</strong> When a registry removes an image, as Docker Hub did with the compromised
+      Trivy images in March 2026, SlowShield stops serving it too.</li>
+    <li><strong>Administrators block</strong> a repository, tag, digest or layer in <code>config.toml</code>. No malware
+      feed covers images, so this is the manual lever.</li>
+    <li><strong>Everything is verified.</strong> Manifests must match their digests; layers are checked while they
+      stream.</li>
+    <li><strong>New instances start lenient.</strong> During an instance's first 7 days, a tag with no history yet is
+      served and recorded as fail-open. Your administrator can make it strict from the start.</li>
+  </ul>
+</section>
+
+<section class="sec" id="setup">
+  <div class="sec-head">
+    <div>
+      <h2>One file per runtime.</h2>
+      <p class="lead">containerd and Docker read <code>hosts.toml</code>, Podman a <code>registries.conf</code>
+        drop-in, Kubernetes the containerd on each node. Docker Desktop and Podman on macOS and Windows run in a VM: the
+        guide shows where the file goes there.</p>
+    </div>
+  </div>
+  <!-- @tools containers -->
+  <ol class="steps-list">
+    <li>
+      <div><h3><span>1</span>Kubernetes</h3><p>The kubelet pulls through containerd, which reads the
+        <code>hosts.toml</code> files only when its CRI plugin's <code>config_path</code> names the directory.</p></div>
+      <div class="side"><div class="code"><pre><code># /etc/containerd/config.toml (containerd 2.x)
+[plugins.'io.containerd.cri.v1.images'.registry]
+  config_path = "/etc/containerd/certs.d"</code></pre><button class="copy" type="button" data-copy>Copy</button></div></div>
+    </li>
+    <li>
+      <div><h3><span>2</span>Close the way around it</h3><p>BuildKit and Docker's classic image store pull from the
+        registry themselves after SlowShield refuses an image. Only a firewall that blocks the registries makes them
+        binding.</p></div>
+      <div class="side"><p class="muted">Block registry-1.docker.io, ghcr.io, quay.io, registry.k8s.io and the others,
+        and their CDNs, for machines that should only use SlowShield.</p></div>
+    </li>
+  </ol>
+</section>
+
+<section class="sec" id="faq">
+  <div class="sec-head">
+    <div><h2>Container image questions, answered.</h2></div>
+  </div>
+  <div class="faq">
+    <details class="faq-item"><summary>Does <code>FROM nginx:latest</code> still work?</summary>
+      <p>Yes. The tag resolves to the newest digest it has pointed to for 7 days, so builds keep working, about a week
+        behind the registry.</p></details>
+    <details class="faq-item"><summary>What happens to a pod whose image is held?</summary>
+      <p>It stays in <code>ImagePullBackOff</code> and starts by itself once the hold ends.</p></details>
+    <details class="faq-item"><summary>Does it block malicious images?</summary>
+      <p>No malware feed covers images. SlowShield follows registry takedowns within minutes, lets administrators block a
+        repository, tag, digest or layer, and the 7-day lag gives a takedown time to happen before you pull.</p></details>
+    <details class="faq-item"><summary>Does it work with Docker Desktop?</summary>
+      <p>Yes. Docker Desktop copies <code>~/.docker/certs.d</code> into its VM when it starts, so the
+        <code>hosts.toml</code> goes there. Pulls then fail instead of going to the registry if SlowShield is
+        unreachable.</p></details>
+  </div>
+</section>
+
+<section class="sec" id="more">
+  <div class="next">
+    <a href="/docs/containers/">Container images guide<span>Every runtime, Kubernetes, and what goes around it</span></a>
+    <a href="/docs/container-builds/">Building images<span>Base images and every dependency through SlowShield</span></a>
+    <a href="/#get-started">Get started<span>Run it for your team in three steps</span></a>
+  </div>
+</section>

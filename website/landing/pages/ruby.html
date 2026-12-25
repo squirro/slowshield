@@ -1,0 +1,140 @@
+<!-- title: RubyGems mirror against supply-chain attacks — SlowShield for Ruby | description: SlowShield is a free, self-hosted rubygems.org mirror for Bundler and gem. New gem versions wait 7 days, gems reported as malicious are refused for good, and Gemfile.lock and its checksums stay exactly as they are. -->
+<section class="hero">
+  <div class="hero-copy">
+    <p class="kicker"><span>SlowShield for Ruby</span><span>rubygems.org</span><span>Bundler · gem</span></p>
+    <h1>A RubyGems mirror that keeps <em>malicious gems</em> out of your bundle.</h1>
+  </div>
+  <div class="hero-side">
+    <p class="lede">A gem runs code the moment it is installed or required. SlowShield holds every new gem version back
+      for 7 days, platform gems included, refuses gems reported as malicious for good, and leaves Gemfile and
+      Gemfile.lock as they are.</p>
+    <div class="cmd"><pre><code>bundle config set --global mirror.https://rubygems.org https://slowshield.example.com/rubygems</code></pre><button class="copy" type="button" data-copy>Copy</button></div>
+    <p class="links"><a href="/docs/ruby/">Ruby guide →</a><a href="/#try">Try it on your laptop</a></p>
+  </div>
+</section>
+
+<dl class="facts">
+  <div><dt>Mirror</dt><dd><code>/rubygems</code>, for <code>https://rubygems.org</code></dd></div>
+  <div><dt>Platform gems</dt><dd>Wait on their own, by their own push time</dd></div>
+  <div><dt>Brand-new gems</dt><dd>Held too: no fail-open</dd></div>
+  <div><dt>Gemfile.lock</dt><dd>Unchanged: rubygems.org and its checksums</dd></div>
+</dl>
+
+<section class="sec" id="attacks">
+  <div class="sec-head">
+    <div>
+      <h2>Gems that run on install, published by whoever holds the key.</h2>
+      <p class="lead">A gem can run code from its extension build at install time and from the moment it is required.
+        A hijacked owner account, or a lookalike name one letter off, reaches every machine that runs
+        <code>bundle install</code>.</p>
+    </div>
+  </div>
+  <ol class="incidents">
+    <li><time datetime="2026-07">Jul 2026</time><div>
+      <p><strong>SleeperGem: dendreo and fastlane-plugin-run_tests_firebase_testlab.</strong> Two maintainer accounts,
+        dormant for years, came back to life. New releases depended on an attacker's gem,
+        <code>git_credential_manager</code>, whose loader fetched a backdoor and stayed quiet on CI, to reach developer
+        laptops.</p>
+      <p class="inc-meta"><span class="pill p-held">held: a brand-new gem</span> 574,661 downloads of the fastlane plugin ·
+        <a href="https://aikido.dev/blog/sleepergem-rubygems-supply-chain-attack" rel="noopener noreferrer">Aikido</a></p></div></li>
+    <li><time datetime="2019-08">Aug 2019</time><div>
+      <p><strong>rest-client 1.6.10 to 1.6.13.</strong> The maintainer's password had leaked from another site. In
+        production only, the releases sent off environment variables, ran remote code and mined cryptocurrency.</p>
+      <p class="inc-meta"><span class="pill p-held">held by the wait</span> yanked after 5 to 6 days ·
+        <a href="https://github.com/rest-client/rest-client/issues/713" rel="noopener noreferrer">rest-client issue 713</a></p></div></li>
+  </ol>
+  <p class="inc-note muted">rest-client shows why the wait is 7 days: the bad releases were out for most of a week before
+    anyone noticed.</p>
+</section>
+
+<section class="sec" id="how">
+  <div class="sec-head">
+    <div>
+      <h2>A mirror, not a new source.</h2>
+      <p class="lead">Bundler uses SlowShield as a mirror of rubygems.org, so Gemfiles keep
+        <code>source "https://rubygems.org"</code> and Gemfile.lock keeps its <code>remote</code> and checksums.
+        <code>gem</code> uses SlowShield as its only source.</p>
+    </div>
+  </div>
+  <ul class="points points-2">
+    <li><strong>A time rubygems.org sets.</strong> The <code>created_at</code> it writes for every version. The first one
+      SlowShield sees is kept, so it can't move earlier.</li>
+    <li><strong>Held versions are left out</strong> of the index, so <code>bundle update</code>, <code>bundle add</code>
+      and <code>gem install</code> pick the newest version that is old enough.</li>
+    <li><strong>Platform gems wait on their own.</strong> A native gem pushed today for a year-old version waits like a
+      new version; Bundler installs the plain gem meanwhile.</li>
+    <li><strong>Brand-new gems are held too.</strong> Typosquats are the realistic attack, so RubyGems doesn't fail
+      open.</li>
+    <li><strong>Reported gems are refused:</strong> left out of the index, and <code>451</code> for the file.</li>
+    <li><strong>Every <code>.gem</code> is checked</strong> against the sha256 in rubygems.org's index and never changed,
+      so Gemfile.lock <code>CHECKSUMS</code> keep matching.</li>
+  </ul>
+</section>
+
+<section class="sec" id="setup">
+  <div class="sec-head">
+    <div>
+      <h2>One Bundler setting, one <code>~/.gemrc</code>.</h2>
+      <p class="lead">Both live in your home directory and cover every project on the machine. Leave
+        <code>fallback_timeout</code> unset: with it, Bundler goes to rubygems.org when SlowShield doesn't answer in
+        time.</p>
+    </div>
+  </div>
+  <!-- @tools ruby -->
+  <ol class="steps-list">
+    <li>
+      <div><h3><span>1</span>Docker builds</h3><p>Run the commands before <code>bundle install</code>. With an empty
+        argument, the same Dockerfile still builds without SlowShield.</p></div>
+      <div class="side"><div class="code"><pre><code>FROM ruby:3.4
+ARG RUBYGEMS_MIRROR=https://slowshield.example.com/rubygems
+RUN if [ -n "$RUBYGEMS_MIRROR" ]; then \
+      bundle config set --global mirror.https://rubygems.org "$RUBYGEMS_MIRROR" &amp;&amp; \
+      printf -- '---\n:sources:\n- %s/\n' "$RUBYGEMS_MIRROR" &gt; ~/.gemrc; fi
+WORKDIR /app
+COPY Gemfile Gemfile.lock ./
+RUN bundle install
+COPY . .</code></pre><button class="copy" type="button" data-copy>Copy</button></div></div>
+    </li>
+    <li>
+      <div><h3><span>2</span>CI</h3><p>Run the commands before <code>bundle install</code>. <code>ruby/setup-ruby</code>
+        with <code>bundler-cache: true</code> installs gems before any command of yours runs: leave it off.</p></div>
+      <div class="side"><p class="muted">Bundler 4.0.13 and later have a <code>cooldown</code> of their own, in days,
+        read from the same <code>created_at</code>. Set it below SlowShield's 7 as a second layer.</p></div>
+    </li>
+    <li>
+      <div><h3><span>3</span>Close the way around it</h3><p>Block rubygems.org and index.rubygems.org at the firewall for
+        machines that should only use SlowShield.</p></div>
+      <div class="side"><p class="muted">Other gem servers, <code>git:</code> and <code>github:</code> gems go around the
+        mirror.</p></div>
+    </li>
+  </ol>
+</section>
+
+<section class="sec" id="faq">
+  <div class="sec-head">
+    <div><h2>Ruby questions, answered.</h2></div>
+  </div>
+  <div class="faq">
+    <details class="faq-item"><summary>Do I have to change my Gemfile?</summary>
+      <p>No. Bundler uses SlowShield as a mirror of rubygems.org, so Gemfiles keep
+        <code>source "https://rubygems.org"</code> and Gemfile.lock keeps its remote and checksums.</p></details>
+    <details class="faq-item"><summary>Why does Bundler say a locked version "can no longer be found"?</summary>
+      <p>The version is younger than the delay, so it is left out of the index. Bundler says the author removed it.
+        <code>bundle update</code> on that gem picks the newest version that is old enough.</p></details>
+    <details class="faq-item"><summary>Isn't Bundler's own cooldown enough?</summary>
+      <p>Turn it on as well: Bundler 4.0.13 has one. It works where it is set; <code>gem</code> has none. SlowShield
+        applies the rule to every machine and build, and refuses reported gems even after the delay.</p></details>
+    <details class="faq-item"><summary>Does <code>gem search</code> still work?</summary>
+      <p>No. <code>gem search</code>, <code>gem outdated</code> and <code>gem update</code> need rubygems.org's full
+        index, which has no times and so can't be filtered. <code>bundle outdated</code> and <code>bundle update</code>
+        work.</p></details>
+  </div>
+</section>
+
+<section class="sec" id="more">
+  <div class="next">
+    <a href="/docs/ruby/">Ruby guide<span>Bundler, gem, Docker, CI and the limits</span></a>
+    <a href="/#how">How it works<span>The attack, step by step, with and without SlowShield</span></a>
+    <a href="/#get-started">Get started<span>Run it for your team in three steps</span></a>
+  </div>
+</section>

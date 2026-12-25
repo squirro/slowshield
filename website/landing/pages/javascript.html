@@ -1,0 +1,152 @@
+<!-- title: npm registry proxy against supply-chain attacks — SlowShield for JavaScript | description: SlowShield is a free, self-hosted npm registry proxy for npm, pnpm, Yarn and Bun. New versions wait 7 days, versions reported as malicious are refused for good, and every tarball is verified, so a hijacked maintainer account can't reach your builds. -->
+<section class="hero">
+  <div class="hero-copy">
+    <p class="kicker"><span>SlowShield for JavaScript</span><span>npm registry</span><span>npm · pnpm · Yarn · Bun</span></p>
+    <h1>An npm registry proxy that keeps <em>hijacked versions</em> off your machines.</h1>
+  </div>
+  <div class="hero-side">
+    <p class="lede">One phished maintainer, and a package with millions of weekly downloads ships a version that steals
+      tokens on install. SlowShield holds every new version back for 7 days, moves <code>latest</code> to the newest one
+      that is old enough, and refuses a version for good once it is reported.</p>
+    <div class="cmd"><pre><code>export npm_config_registry=https://slowshield.example.com/npm/</code></pre><button class="copy" type="button" data-copy>Copy</button></div>
+    <p class="links"><a href="/docs/javascript/">JavaScript guide →</a><a href="/#try">Try it on your laptop</a></p>
+  </div>
+</section>
+
+<dl class="facts">
+  <div><dt>Registry</dt><dd><code>/npm/</code>, like registry.npmjs.org</dd></div>
+  <div><dt><code>latest</code></dt><dd>The newest stable version that is old enough</dd></div>
+  <div><dt>Reported versions</dt><dd>HTTP 451, for good</dd></div>
+  <div><dt>Brand-new packages</dt><dd>Served and recorded (fail-open)</dd></div>
+</dl>
+
+<section class="sec" id="attacks">
+  <div class="sec-head">
+    <div>
+      <h2>The packages everyone depends on, published by someone else.</h2>
+      <p class="lead">npm attacks rarely need a lookalike name. A phished maintainer or a leaked publish token is enough
+        to ship a new version of a package you already use, and an install script runs it on every machine that
+        updates.</p>
+    </div>
+  </div>
+  <ol class="incidents">
+    <li><time datetime="2026-05">May 2026</time><div>
+      <p><strong>TanStack: 84 versions of 42 <code>@tanstack/*</code> packages in six minutes.</strong> No token was
+        stolen: a crafted pull request and a poisoned Actions cache let the attacker publish through TanStack's own
+        trusted-publishing pipeline, with valid provenance. The worm spread to 169 packages that day.</p>
+      <p class="inc-meta"><span class="pill p-held">held by the wait</span> deprecated within hours ·
+        <a href="https://github.com/TanStack/router/security/advisories/GHSA-g7cv-rxg3-hmpx" rel="noopener noreferrer">TanStack advisory</a></p></div></li>
+    <li><time datetime="2026-03">Mar 2026</time><div>
+      <p><strong>axios 1.14.1 and 0.30.4.</strong> The maintainer's account was taken over despite 2FA. The releases
+        added a dependency whose install script dropped a remote access trojan on macOS, Windows and Linux.</p>
+      <p class="inc-meta"><span class="pill p-held">held by the wait</span> live about 3 h ·
+        <a href="https://securitylabs.datadoghq.com/articles/axios-npm-supply-chain-compromise/" rel="noopener noreferrer">Datadog Security Labs</a></p></div></li>
+    <li><time datetime="2025-11">Nov 2025</time><div>
+      <p><strong>Shai-Hulud 2.0: 1,092 versions of 796 packages.</strong> A worm that used stolen npm tokens to publish
+        itself into the victims' other packages, among them Zapier, PostHog and Postman packages, with more than 20
+        million weekly downloads between them.</p>
+      <p class="inc-meta"><span class="pill p-held">held by the wait</span> most removed within hours ·
+        <a href="https://securitylabs.datadoghq.com/articles/shai-hulud-2.0-npm-worm/" rel="noopener noreferrer">Datadog Security Labs</a></p></div></li>
+    <li><time datetime="2025-09">Sep 2025</time><div>
+      <p><strong>chalk, debug and other packages of one maintainer.</strong> A phishing mail posing as npm support. The
+        releases carried a crypto-wallet drainer, and in about two hours reached one in ten cloud environments.</p>
+      <p class="inc-meta"><span class="pill p-held">held by the wait</span> live about 2 h ·
+        <a href="https://www.wiz.io/blog/widespread-npm-supply-chain-attack-breaking-down-impact-scope-across-debug-chalk" rel="noopener noreferrer">Wiz</a></p></div></li>
+  </ol>
+  <p class="inc-note muted">Signatures and provenance said TanStack's versions were genuine, because they were built by
+    TanStack's own pipeline. Time was what exposed them.</p>
+</section>
+
+<section class="sec" id="how">
+  <div class="sec-head">
+    <div>
+      <h2>Same registry protocol, same lockfiles, same integrity hashes.</h2>
+      <p class="lead">npm, pnpm, Yarn and Bun use SlowShield like registry.npmjs.org, and so does everything that
+        installs through them: <code>npx</code>, MCP servers, CI steps.</p>
+    </div>
+  </div>
+  <ul class="points points-2">
+    <li><strong>Versions wait.</strong> A version becomes installable 7 days after the time the registry recorded for
+      it. Younger versions are left out of the package documents.</li>
+    <li><strong><code>latest</code> moves back.</strong> It points at the newest stable version that is old enough;
+      other dist-tags that point at a held version are removed.</li>
+    <li><strong>A lockfile that names a held version</strong> gets <code>403</code> with <code>Retry-After</code> and the
+      time it becomes available. <code>npm install pkg@x.y.z</code> for a held version reports that it doesn't
+      exist.</li>
+    <li><strong>Integrity hashes don't change.</strong> The tarballs are npm's, byte for byte. Their URLs point at
+      SlowShield, so <code>package-lock.json</code> records SlowShield.</li>
+    <li><strong>Brand-new packages</strong> none of whose versions is old enough are served and recorded as fail-open,
+      unless your administrator sets <code>fail_open = false</code>. The package managers' own release age closes that
+      gap.</li>
+    <li><strong>Scoped registries stay.</strong> <code>@company:registry=…</code> keeps your private packages coming
+      from your private registry.</li>
+  </ul>
+</section>
+
+<section class="sec" id="setup">
+  <div class="sec-head">
+    <div>
+      <h2>One line for npm and pnpm, one setting each for Yarn and Bun.</h2>
+      <p class="lead">Yarn 2 and later ignores <code>.npmrc</code> and the npm variables, and Bun's
+        <code>bunfig.toml</code> loses to an <code>npm_config_registry</code> in the environment. Each tool, with the
+        version its own release age needs:</p>
+    </div>
+  </div>
+  <!-- @tools javascript -->
+  <ol class="steps-list">
+    <li>
+      <div><h3><span>1</span>Docker builds</h3><p>A build doesn't read your shell profile. An <code>ARG</code> is visible
+        to <code>RUN</code> and isn't kept in the image. The build must reach SlowShield under its public name.</p></div>
+      <div class="side"><div class="code"><pre><code>FROM node:22-slim
+ARG npm_config_registry=https://slowshield.example.com/npm/
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci</code></pre><button class="copy" type="button" data-copy>Copy</button></div></div>
+    </li>
+    <li>
+      <div><h3><span>2</span>The second layer</h3><p>npm 11.10, pnpm 10.16, Yarn 4.10 and Bun 1.3 can refuse young
+        releases themselves. Set them to 3 days, below SlowShield's 7.</p></div>
+      <div class="side"><p class="muted">Mind the units: npm's <code>min-release-age</code> counts days, pnpm's
+        <code>minimumReleaseAge</code> minutes and Bun's seconds.</p></div>
+    </li>
+    <li>
+      <div><h3><span>3</span>Close the way around it</h3><p>Block registry.npmjs.org at the firewall for machines that
+        should only use SlowShield.</p></div>
+      <div class="side"><p class="muted">Dependencies from git or a tarball URL don't go through the registry, so
+        SlowShield doesn't see them.</p></div>
+    </li>
+  </ol>
+</section>
+
+<section class="sec" id="faq">
+  <div class="sec-head">
+    <div><h2>npm questions, answered.</h2></div>
+  </div>
+  <div class="faq">
+    <details class="faq-item"><summary>Isn't npm's or pnpm's own release age enough?</summary>
+      <p>Turn it on as well: npm 11.10, pnpm 10.16, Yarn 4.10 and Bun 1.3 have it. It works on the machines that have it
+        set. SlowShield applies the same rule to every laptop, CI runner and Docker build, also the ones without the
+        setting, and refuses reported versions even after the delay.</p></details>
+    <details class="faq-item"><summary>Does it work with pnpm, Yarn and Bun?</summary>
+      <p>Yes. SlowShield speaks the npm registry protocol, so npm, pnpm, Yarn and Bun use it like registry.npmjs.org.
+        The JavaScript guide has each tool's setting.</p></details>
+    <details class="faq-item"><summary>What happens to <code>npm install</code> when the newest version is held?</summary>
+      <p><code>latest</code> points at the newest stable version that is old enough, so a plain install gets that one
+        and the build keeps working. A lockfile that pins the held version fails with <code>403</code> and the time it
+        becomes available.</p></details>
+    <details class="faq-item"><summary>Do integrity hashes in <code>package-lock.json</code> still match?</summary>
+      <p>Yes. The tarballs are npm's, byte for byte. Only their URLs change: npm needs absolute tarball URLs, so they
+        point at SlowShield, and the lockfile records them.</p></details>
+    <details class="faq-item"><summary>Do my private packages still work?</summary>
+      <p>Yes. Scoped registries (<code>@company:registry=…</code>) stay as they are, so private packages keep coming from
+        your private registry.</p></details>
+  </div>
+</section>
+
+<section class="sec" id="more">
+  <div class="next">
+    <a href="/docs/javascript/">JavaScript guide<span>Every tool's setting, CI, Docker and the limits</span></a>
+    <a href="/#how">How it works<span>The attack, step by step, with and without SlowShield</span></a>
+    <a href="/#get-started">Get started<span>Run it for your team in three steps</span></a>
+  </div>
+</section>

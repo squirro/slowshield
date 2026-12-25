@@ -1,0 +1,132 @@
+<!-- title: crates.io proxy against supply-chain attacks — SlowShield for Rust | description: SlowShield is a free, self-hosted crates.io proxy for Cargo. New crate versions wait 7 days and show up as yanked meanwhile, crates reported as malicious are refused for good, and Cargo.lock stays exactly as it is. -->
+<section class="hero">
+  <div class="hero-copy">
+    <p class="kicker"><span>SlowShield for Rust</span><span>crates.io</span><span>Cargo 1.68+</span></p>
+    <h1>A crates.io proxy that keeps <em>malicious crates</em> out of your builds.</h1>
+  </div>
+  <div class="hero-side">
+    <p class="lede">A <code>build.rs</code> runs with your rights the moment Cargo builds a crate. SlowShield holds every
+      new crate version back for 7 days, shows it to Cargo as yanked meanwhile, and refuses crates reported as
+      malicious for good. Cargo.lock doesn't change.</p>
+    <div class="code"><pre><code># ~/.cargo/config.toml
+[source.crates-io]
+replace-with = "slowshield"
+
+[registries.slowshield]
+index = "sparse+https://slowshield.example.com/cargo/"</code></pre><button class="copy" type="button" data-copy>Copy</button></div>
+    <p class="links"><a href="/docs/rust/">Rust guide →</a><a href="/#try">Try it on your laptop</a></p>
+  </div>
+</section>
+
+<dl class="facts">
+  <div><dt>Registry</dt><dd><code>/cargo/</code>, a sparse registry</dd></div>
+  <div><dt>Held versions</dt><dd>Shown as yanked</dd></div>
+  <div><dt>Brand-new crates</dt><dd>Held too: no fail-open</dd></div>
+  <div><dt>Cargo.lock</dt><dd>Unchanged: crates.io's source and checksums</dd></div>
+</dl>
+
+<section class="sec" id="attacks">
+  <div class="sec-head">
+    <div>
+      <h2>Crates that run code before your code runs.</h2>
+      <p class="lead">Build scripts and procedural macros execute at build time, on developer machines and CI runners.
+        A malicious crate doesn't need to be called: being compiled is enough.</p>
+    </div>
+  </div>
+  <ol class="incidents">
+    <li><time datetime="2026-08">Aug 2026</time><div>
+      <p><strong>arrayref 0.3.10, internment 0.8.7 and append-only-vec 0.1.9.</strong> Most likely through the
+        maintainer's compromised computer or credentials, each release added a lookalike dependency,
+        <code>proc-macro1</code>, whose build script downloaded a backdoor. The attacker also yanked arrayref's good
+        versions, so Cargo would resolve to the bad one.</p>
+      <p class="inc-meta"><span class="pill p-held">held by the wait</span> live 86 to 107 min ·
+        <a href="https://blog.rust-lang.org/2026/08/20/supply-chain-attack-on-arrayref/" rel="noopener noreferrer">Rust blog</a></p></div></li>
+  </ol>
+  <p class="inc-note muted">Two locks on the same door: the new releases were younger than 7 days, and
+    <code>proc-macro1</code> was a brand-new crate, which SlowShield holds too. With the good versions yanked and the bad
+    one held, a fresh resolve can't pick the backdoor; a Cargo.lock that already names a good version keeps building,
+    because Cargo still installs a yanked version a lockfile names.</p>
+</section>
+
+<section class="sec" id="how">
+  <div class="sec-head">
+    <div>
+      <h2>Source replacement, so nothing in your project changes.</h2>
+      <p class="lead">SlowShield replaces <code>crates-io</code> in Cargo's configuration. Cargo.lock keeps crates.io as
+        the source, with crates.io's checksums, so a project builds the same with or without SlowShield.</p>
+    </div>
+  </div>
+  <ul class="points points-2">
+    <li><strong>A time authors can't set.</strong> Each version's <code>pubtime</code> in the index, which crates.io
+      sets. The first one SlowShield sees is kept, so a rewritten index can't move it earlier.</li>
+    <li><strong>Held versions show up as yanked.</strong> Cargo resolves to the newest version that isn't, exactly as
+      when a version is yanked upstream.</li>
+    <li><strong>A Cargo.lock that pins a held version</strong> fails with the reason and the
+      <code>cargo update -p … --precise …</code> to run instead.</li>
+    <li><strong>Brand-new crates are held too.</strong> Nearly all malicious crates are brand-new typosquats and
+      impersonations, so Cargo doesn't fail open.</li>
+    <li><strong>Reported crates are refused</strong> with <code>451</code>: OSV, including RustSec's malicious
+      advisories, and GitHub.</li>
+    <li><strong>Every <code>.crate</code> is checked</strong> against the index's checksum and the fingerprint SlowShield
+      recorded the first time.</li>
+  </ul>
+</section>
+
+<section class="sec" id="setup">
+  <div class="sec-head">
+    <div>
+      <h2>Four lines of Cargo configuration.</h2>
+      <p class="lead">Cargo only takes source replacement from a configuration file, not from environment variables.
+        The Setup page's one-line command writes it to <code>${CARGO_HOME:-$HOME/.cargo}/config.toml</code>, which also
+        works in the official <code>rust</code> images.</p>
+    </div>
+  </div>
+  <!-- @tools rust -->
+  <ol class="steps-list">
+    <li>
+      <div><h3><span>1</span>Docker builds</h3><p>With an empty argument, the same Dockerfile still builds without
+        SlowShield.</p></div>
+      <div class="side"><div class="code"><pre><code>FROM rust:1 AS build
+ARG CARGO_INDEX=sparse+https://slowshield.example.com/cargo/
+RUN if [ -n "$CARGO_INDEX" ]; then printf '%s\n' '[source.crates-io]' 'replace-with = "slowshield"' \
+      '[registries.slowshield]' "index = \"$CARGO_INDEX\"" &gt;&gt; "$CARGO_HOME/config.toml"; fi
+WORKDIR /src
+COPY . .
+RUN cargo build --release</code></pre><button class="copy" type="button" data-copy>Copy</button></div></div>
+    </li>
+    <li>
+      <div><h3><span>2</span>Close the way around it</h3><p>Block index.crates.io and static.crates.io at the firewall for
+        machines that should only use SlowShield.</p></div>
+      <div class="side"><p class="muted">Not covered: git dependencies, build scripts that download things, rustup
+        toolchains and alternative registries.</p></div>
+    </li>
+  </ol>
+</section>
+
+<section class="sec" id="faq">
+  <div class="sec-head">
+    <div><h2>Rust questions, answered.</h2></div>
+  </div>
+  <div class="faq">
+    <details class="faq-item"><summary>Does Cargo.lock change?</summary>
+      <p>No. Source replacement keeps crates.io as the source in Cargo.lock, with crates.io's checksums, so a project
+        builds the same with or without SlowShield.</p></details>
+    <details class="faq-item"><summary>Why does Cargo say a version "is yanked"?</summary>
+      <p>That is how SlowShield hides a version that is still held back: Cargo resolves around it exactly as around a
+        version yanked upstream. When only held versions satisfy a requirement, Cargo says so.</p></details>
+    <details class="faq-item"><summary>Isn't Cargo's own <code>min-publish-age</code> enough?</summary>
+      <p>It isn't stable yet. Until it is, SlowShield is the only layer, and it covers every machine and build, also the
+        ones without the setting.</p></details>
+    <details class="faq-item"><summary>Do <code>cargo publish</code> and <code>cargo search</code> still work?</summary>
+      <p><code>cargo publish</code>, <code>yank</code> and <code>owner</code> need <code>--registry crates-io</code>.
+        <code>cargo search</code> needs the crates.io web API, which SlowShield doesn't serve.</p></details>
+  </div>
+</section>
+
+<section class="sec" id="more">
+  <div class="next">
+    <a href="/docs/rust/">Rust guide<span>Setup, Cargo.lock, Docker and the limits</span></a>
+    <a href="/#how">How it works<span>The attack, step by step, with and without SlowShield</span></a>
+    <a href="/#get-started">Get started<span>Run it for your team in three steps</span></a>
+  </div>
+</section>

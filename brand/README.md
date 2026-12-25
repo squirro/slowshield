@@ -31,7 +31,12 @@ what got stopped. Patient, verified packages pass through the dotted side. Tagli
 ```sh
 uv run --no-project --with fonttools --with uharfbuzz --with brotli python brand/build.py   # SVG masters, tokens, font
 uv run --no-project --with resvg-py --with pillow python scripts/render_brand.py            # PNG / ICO, UI copies
+uv run --no-project --with fonttools --with uharfbuzz --with brotli --with resvg-py python scripts/render_social.py
 ```
+
+The last one renders the social card of each ecosystem page (`website/src/assets/social/<slug>.png`, its
+`og:image`) from the page's headline and its cell on the home page: run it after changing either.
+`website/build.py` fails if a page has no card.
 
 Edit `brand/build.py`, never the generated files. The product UI (`src/slowshield/ui/static/app.css`), the website
 (`website/src/assets/site.css`, which inlines `tokens.css` at build time) and the Grafana dashboards

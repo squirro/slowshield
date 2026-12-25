@@ -1,0 +1,140 @@
+<!-- title: NuGet proxy against supply-chain attacks — SlowShield for C# and .NET | description: SlowShield is a free, self-hosted NuGet proxy for dotnet. New package versions wait 7 days, packages reported as malicious are refused for good, and every .nupkg is checked against nuget.org's hash, so its signature stays valid. -->
+<section class="hero">
+  <div class="hero-copy">
+    <p class="kicker"><span>SlowShield for C#</span><span>nuget.org</span><span>dotnet · C# · F# · Visual Basic</span></p>
+    <h1>A NuGet proxy that keeps <em>malicious packages</em> out of your builds.</h1>
+  </div>
+  <div class="hero-side">
+    <p class="lede">NuGet has no way to wait for a new package to prove itself. SlowShield holds every new version back
+      for 7 days, holds brand-new packages too, and refuses packages reported as malicious, while
+      <code>PackageReference</code>s, signatures and NuGetAudit keep working.</p>
+    <div class="code"><pre><code>&lt;!-- ~/.nuget/NuGet/NuGet.Config --&gt;
+&lt;packageSources&gt;
+  &lt;clear /&gt;
+  &lt;add key="nuget.org" protocolVersion="3"
+       value="https://slowshield.example.com/nuget/v3/index.json" /&gt;
+&lt;/packageSources&gt;</code></pre><button class="copy" type="button" data-copy>Copy</button></div>
+    <p class="links"><a href="/docs/csharp/">C# guide →</a><a href="/#try">Try it on your laptop</a></p>
+  </div>
+</section>
+
+<dl class="facts">
+  <div><dt>Source</dt><dd><code>/nuget/v3/index.json</code>, named nuget.org</dd></div>
+  <div><dt>Held versions</dt><dd>Left out of restore, registration and search</dd></div>
+  <div><dt>Brand-new packages</dt><dd>Held too: no fail-open</dd></div>
+  <div><dt>Signatures</dt><dd>Untouched: the <code>.nupkg</code> is nuget.org's, byte for byte</dd></div>
+</dl>
+
+<section class="sec" id="attacks">
+  <div class="sec-head">
+    <div>
+      <h2>Packages that look right and wait for their moment.</h2>
+      <p class="lead">Malicious NuGet packages copy a library you know, fake their download counts to look trusted, and
+        run inside your application, on developer machines and servers alike. Some wait years before they act.</p>
+    </div>
+  </div>
+  <ol class="incidents">
+    <li><time datetime="2026-02">Feb 2026</time><div>
+      <p><strong>StripeApi.Net</strong>, posing as the official Stripe.net. It was a working copy of the real library
+        that sent off the Stripe API token when the client was created, and showed 180,000 downloads, most of them
+        fake.</p>
+      <p class="inc-meta"><span class="pill p-held">held: a brand-new package</span> removed soon after the report ·
+        <a href="https://www.reversinglabs.com/blog/malicious-nuget-package-targets-stripe" rel="noopener noreferrer">ReversingLabs</a></p></div></li>
+    <li><time datetime="2025-11">Nov 2025</time><div>
+      <p><strong>Nine packages of one publisher, shanhai666</strong>, with 9,488 downloads, with sabotage code
+        set to go off in 2027 and 2028. Published in 2023 and 2024, they were found two years
+        later.</p>
+      <p class="inc-meta"><span class="pill p-bad">refused once reported</span> live about 2 years ·
+        <a href="https://socket.dev/blog/9-malicious-nuget-packages-deliver-time-delayed-destructive-payloads" rel="noopener noreferrer">Socket</a></p></div></li>
+  </ol>
+  <p class="inc-note muted">No takeover of a NuGet publisher has been documented yet. A brand-new package waits 7 days in
+    SlowShield, like a new version, and a package reported later is refused from then on.</p>
+</section>
+
+<section class="sec" id="how">
+  <div class="sec-head">
+    <div>
+      <h2>Your projects stay as they are; only the source changes.</h2>
+      <p class="lead">SlowShield serves nuget.org for the .NET SDK, so C#, F# and Visual Basic projects keep their
+        <code>PackageReference</code>s. The source keeps the name nuget.org, so <code>packageSourceMapping</code>
+        entries keep working.</p>
+    </div>
+  </div>
+  <ul class="points points-2">
+    <li><strong>A time nuget.org sets.</strong> Each version's <code>published</code> in the registration. The first one
+      SlowShield sees is kept, so it can't move earlier.</li>
+    <li><strong>Held versions are left out</strong> of the version list <code>dotnet restore</code> reads, so
+      <code>dotnet add package</code> picks the newest version that is old enough.</li>
+    <li><strong>A minimum version that is held</strong> restores the next version up with only a warning,
+      <code>NU1603</code>. Fail the build on it with a <code>Directory.Build.props</code>; the C# guide has it.</li>
+    <li><strong>Brand-new packages are held too.</strong> Typosquats and impersonations are the realistic attack, so
+      NuGet doesn't fail open.</li>
+    <li><strong>Reported packages are refused</strong> with <code>451</code> (<code>NU1301</code> in
+      <code>dotnet</code>).</li>
+    <li><strong>Every <code>.nupkg</code> is checked</strong> against nuget.org's SHA512 and never changed, so its
+      repository signature stays valid. NuGetAudit's vulnerability data comes through too.</li>
+  </ul>
+</section>
+
+<section class="sec" id="setup">
+  <div class="sec-head">
+    <div>
+      <h2>One <code>NuGet.Config</code>, with <code>&lt;clear /&gt;</code>.</h2>
+      <p class="lead">NuGet asks every enabled source and takes the first good answer, so a nuget.org source left
+        enabled goes around SlowShield. The <code>NuGet.Config</code> in your home directory covers every project on the
+        machine.</p>
+    </div>
+  </div>
+  <!-- @tools csharp -->
+  <ol class="steps-list">
+    <li>
+      <div><h3><span>1</span>Docker builds</h3><p>Write the <code>NuGet.Config</code> in the build stage. With an empty
+        argument, the same Dockerfile still builds without SlowShield.</p></div>
+      <div class="side"><div class="code"><pre><code>FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+ARG NUGET_SOURCE=https://slowshield.example.com/nuget/v3/index.json
+RUN if [ -n "$NUGET_SOURCE" ]; then mkdir -p "$HOME/.nuget/NuGet" &amp;&amp; printf '%s\n' \
+      '&lt;?xml version="1.0" encoding="utf-8"?&gt;' '&lt;configuration&gt;' '  &lt;packageSources&gt;' '    &lt;clear /&gt;' \
+      "    &lt;add key=\"nuget.org\" value=\"$NUGET_SOURCE\" protocolVersion=\"3\" /&gt;" \
+      '  &lt;/packageSources&gt;' '&lt;/configuration&gt;' &gt; "$HOME/.nuget/NuGet/NuGet.Config"; fi
+WORKDIR /src
+COPY *.csproj ./
+RUN dotnet restore
+COPY . .
+RUN dotnet publish -c Release -o /app --no-restore</code></pre><button class="copy" type="button" data-copy>Copy</button></div></div>
+    </li>
+    <li>
+      <div><h3><span>2</span>Close the way around it</h3><p>Block api.nuget.org at the firewall for machines that should
+        only use SlowShield.</p></div>
+      <div class="side"><p class="muted">A solution's own <code>NuGet.Config</code> can add nuget.org back.
+        <code>dotnet nuget list source</code> in the project's folder shows the sources it actually uses.</p></div>
+    </li>
+  </ol>
+</section>
+
+<section class="sec" id="faq">
+  <div class="sec-head">
+    <div><h2>NuGet questions, answered.</h2></div>
+  </div>
+  <div class="faq">
+    <details class="faq-item"><summary>Do package signatures stay valid?</summary>
+      <p>Yes. SlowShield serves nuget.org's <code>.nupkg</code> files byte for byte and checks each against nuget.org's
+        SHA512, so the repository signature stays valid.</p></details>
+    <details class="faq-item"><summary>Why is <code>&lt;clear /&gt;</code> required?</summary>
+      <p>NuGet asks every enabled source and takes the first good answer. Without <code>&lt;clear /&gt;</code>, nuget.org
+        stays a source and a held or refused package comes from there instead.</p></details>
+    <details class="faq-item"><summary>Does NuGetAudit still work?</summary>
+      <p>Yes. nuget.org's vulnerability data comes through SlowShield, so <code>dotnet restore</code> keeps warning about
+        known vulnerabilities.</p></details>
+    <details class="faq-item"><summary>Do Visual Studio and Rider work with it?</summary>
+      <p>They read the same <code>NuGet.Config</code>. SlowShield is checked with the .NET SDK 10; Visual Studio, Rider and
+        <code>nuget.exe</code> haven't been tried yet.</p></details>
+  </div>
+</section>
+
+<section class="sec" id="more">
+  <div class="next">
+    <a href="/docs/csharp/">C# guide<span>Setup, NU1603, Docker and the limits</span></a>
+    <a href="/#how">How it works<span>The attack, step by step, with and without SlowShield</span></a>
+    <a href="/#get-started">Get started<span>Run it for your team in three steps</span></a>
+  </div>
+</section>

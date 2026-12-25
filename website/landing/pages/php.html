@@ -1,0 +1,140 @@
+<!-- title: Packagist proxy against supply-chain attacks — SlowShield for PHP | description: SlowShield is a free, self-hosted Packagist proxy for Composer. New versions wait 7 days, versions reported as malicious are refused for good, and every download is checked against the first one, so a hijacked package can't reach your builds. -->
+<section class="hero">
+  <div class="hero-copy">
+    <p class="kicker"><span>SlowShield for PHP</span><span>Packagist</span><span>Composer 2.10+</span></p>
+    <h1>A Packagist proxy that keeps <em>hijacked packages</em> out of your builds.</h1>
+  </div>
+  <div class="hero-side">
+    <p class="lede">On Packagist, a version is a tag on a repository, and whoever controls the repository controls the
+      tag. SlowShield holds every new version back for 7 days, refuses reported versions for good, and keeps the first
+      download it saw of each version.</p>
+    <div class="cmd"><pre><code>composer config -g repo.packagist false &amp;&amp; composer config -g repos.slowshield composer https://slowshield.example.com/composer/</code></pre><button class="copy" type="button" data-copy>Copy</button></div>
+    <p class="links"><a href="/docs/php/">PHP guide →</a><a href="/#try">Try it on your laptop</a></p>
+  </div>
+</section>
+
+<dl class="facts">
+  <div><dt>Repository</dt><dd><code>/composer/</code>, in place of packagist.org</dd></div>
+  <div><dt>Publish time</dt><dd>Packagist's <code>published-time</code>, never the author's <code>time</code></dd></div>
+  <div><dt>Brand-new packages</dt><dd>Held too: no fail-open</dd></div>
+  <div><dt>Downloads</dt><dd>Checked against the first one and cached</dd></div>
+</dl>
+
+<section class="sec" id="attacks">
+  <div class="sec-head">
+    <div>
+      <h2>Old versions, rewritten in place.</h2>
+      <p class="lead">Composer packages point at Git repositories, and a version is a tag in one. Whoever gets push
+        access can publish a new version, or move a tag you already depend on to other code, and the next
+        <code>composer install</code> picks it up.</p>
+    </div>
+  </div>
+  <ol class="incidents">
+    <li><time datetime="2026-05">May 2026</time><div>
+      <p><strong>Laravel-Lang: lang, http-statuses, attributes and actions.</strong> More than 700 existing versions were
+        moved to commits in a malicious fork. An autoloaded file pulled in a stealer for cloud, Kubernetes and CI
+        credentials, SSH keys and <code>.env</code> files.</p>
+      <p class="inc-meta"><span class="pill p-held">held: tags moved</span> versions removed by Packagist ·
+        <a href="https://socket.dev/blog/laravel-lang-compromise" rel="noopener noreferrer">Socket</a></p></div></li>
+    <li><time datetime="2026-04">Apr 2026</time><div>
+      <p><strong>intercom/intercom-php 5.0.2</strong>, about 12,700 installs a day. The existing tag was moved to a
+        Composer plugin that started a credential stealer on install. The way in: a developer had installed a Python
+        package that pulled in the compromised PyPI release of <code>lightning</code>.</p>
+      <p class="inc-meta"><span class="pill p-held">held: tag moved</span> detected after 14 min ·
+        <a href="https://socket.dev/blog/mini-shai-hulud-packagist-malicious-intercom-php-package-compromise" rel="noopener noreferrer">Socket</a></p></div></li>
+  </ol>
+  <p class="inc-note muted">Neither attack published a new version, so a wait on new versions alone wouldn't have held
+    them. SlowShield times a version by its commit: a tag moved to another commit starts its 7 days again, on every
+    instance that had seen the version before.</p>
+</section>
+
+<section class="sec" id="how">
+  <div class="sec-head">
+    <div>
+      <h2>Your <code>composer.json</code> stays as it is.</h2>
+      <p class="lead">SlowShield serves Packagist as a Composer repository that replaces packagist.org. Your own
+        <code>vcs</code>, <code>path</code> and private Composer repositories keep working, and don't go through
+        SlowShield.</p>
+    </div>
+  </div>
+  <ul class="points points-2">
+    <li><strong>A time Packagist sets.</strong> Each version's <code>published-time</code>. The <code>time</code> next
+      to it comes from the author, so SlowShield never uses it.</li>
+    <li><strong>Branches count from their last push.</strong> A <code>dev-main</code> pushed this week is held, like a
+      new tag.</li>
+    <li><strong>A lock that pins a held version</strong> fails with <code>425 Too Early</code>, and Composer prints
+      SlowShield's message with the <code>composer update</code> to run instead.</li>
+    <li><strong>Downloads are pinned.</strong> SlowShield fetches each dist from GitHub, checks it against its first
+      download and caches it, so a tag moved later doesn't change what you install.</li>
+    <li><strong>Brand-new packages are held too.</strong> Typosquats and dependency confusion are the realistic attack,
+      so Composer doesn't fail open.</li>
+    <li><strong>Reported versions are refused</strong> with <code>451</code>, and Packagist's own malware list and
+      <code>composer audit</code> keep working through SlowShield.</li>
+  </ul>
+</section>
+
+<section class="sec" id="setup">
+  <div class="sec-head">
+    <div>
+      <h2>packagist.org off, SlowShield on.</h2>
+      <p class="lead">Both settings are needed: Composer asks every repository, so a package SlowShield refuses would
+        come from packagist.org instead. Composer 2.10 or later; older versions clone from GitHub when a download is
+        refused.</p>
+    </div>
+  </div>
+  <!-- @tools php -->
+  <ol class="steps-list">
+    <li>
+      <div><h3><span>1</span>Point your lock file at SlowShield</h3><p>A <code>composer.lock</code> written against
+        packagist.org names api.github.com, and <code>composer install</code> downloads from there, around SlowShield.
+        Run the Setup page's lock snippet once and commit the result.</p></div>
+      <div class="side"><p class="muted">A lock written through SlowShield already names SlowShield in its download
+        URLs.</p></div>
+    </li>
+    <li>
+      <div><h3><span>2</span>Docker builds</h3><p>With an empty argument, the same Dockerfile still builds without
+        SlowShield.</p></div>
+      <div class="side"><div class="code"><pre><code>FROM composer:2 AS vendor
+ARG COMPOSER_REPO=https://slowshield.example.com/composer/
+RUN if [ -n "$COMPOSER_REPO" ]; then composer config -g repo.packagist false \
+      &amp;&amp; composer config -g repos.slowshield composer "$COMPOSER_REPO"; fi
+WORKDIR /app
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction --no-scripts --prefer-dist</code></pre><button class="copy" type="button" data-copy>Copy</button></div></div>
+    </li>
+    <li>
+      <div><h3><span>3</span>Close the way around it</h3><p>Block repo.packagist.org, api.github.com and
+        codeload.github.com at the firewall for machines that should only use SlowShield.</p></div>
+      <div class="side"><p class="muted">Installs from source (<code>--prefer-source</code>) clone from GitHub, not
+        through SlowShield.</p></div>
+    </li>
+  </ol>
+</section>
+
+<section class="sec" id="faq">
+  <div class="sec-head">
+    <div><h2>Composer questions, answered.</h2></div>
+  </div>
+  <div class="faq">
+    <details class="faq-item"><summary>Isn't Composer's own cooldown enough?</summary>
+      <p>Turn it on as well: Composer 2.11 adds <code>config.policy.cooldown.period</code>, measured from the same
+        <code>published-time</code>. It works where it is set. SlowShield applies the rule to every machine and build,
+        and refuses reported versions even after the delay.</p></details>
+    <details class="faq-item"><summary>Why does my <code>composer.lock</code> still download from GitHub?</summary>
+      <p>A lock written against packagist.org names api.github.com in its download URLs, and Composer uses them as they
+        are. The Setup page's snippet points them at SlowShield; <code>composer update --lock</code> doesn't.</p></details>
+    <details class="faq-item"><summary>Does <code>composer audit</code> still work?</summary>
+      <p>Yes. Packagist's advisories and its malware list come through SlowShield.</p></details>
+    <details class="faq-item"><summary>Do my private repositories still work?</summary>
+      <p>Yes. A project's own <code>repositories</code> (<code>vcs</code>, <code>path</code>, other Composer repositories)
+        stay as they are and don't go through SlowShield.</p></details>
+  </div>
+</section>
+
+<section class="sec" id="more">
+  <div class="next">
+    <a href="/docs/php/">PHP guide<span>Setup, lock files, Docker and the limits</span></a>
+    <a href="/#how">How it works<span>The attack, step by step, with and without SlowShield</span></a>
+    <a href="/#get-started">Get started<span>Run it for your team in three steps</span></a>
+  </div>
+</section>

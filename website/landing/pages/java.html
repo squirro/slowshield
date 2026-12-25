@@ -1,0 +1,140 @@
+<!-- title: Maven Central proxy against supply-chain attacks — SlowShield for Java | description: SlowShield is a free, self-hosted Maven repository proxy for Maven, Gradle, sbt and Coursier. New artifacts wait 7 days, versions reported as malicious are refused for good, and every file is checked against the repository's checksums. -->
+<section class="hero">
+  <div class="hero-copy">
+    <p class="kicker"><span>SlowShield for Java</span><span>Maven Central · Google Maven · Gradle plugins</span><span>Maven · Gradle · sbt · Coursier</span></p>
+    <h1>A Maven mirror that keeps <em>poisoned artifacts</em> out of your builds.</h1>
+  </div>
+  <div class="hero-side">
+    <p class="lede">A Java build pulls hundreds of artifacts and plugins, and none of the build tools can wait for a new
+      one to prove itself. SlowShield holds every new version back for 7 days, holds brand-new artifacts too, and
+      checks every file against the repository's checksums.</p>
+    <div class="code"><pre><code>&lt;!-- ~/.m2/settings.xml --&gt;
+&lt;mirror&gt;
+  &lt;id&gt;slowshield&lt;/id&gt;
+  &lt;mirrorOf&gt;*&lt;/mirrorOf&gt;
+  &lt;url&gt;https://slowshield.example.com/maven/all/&lt;/url&gt;
+&lt;/mirror&gt;</code></pre><button class="copy" type="button" data-copy>Copy</button></div>
+    <p class="links"><a href="/docs/java/">Java guide →</a><a href="/#try">Try it on your laptop</a></p>
+  </div>
+</section>
+
+<dl class="facts">
+  <div><dt>Repositories</dt><dd>Maven Central, Google Maven, Gradle Plugin Portal, and yours</dd></div>
+  <div><dt>Too new</dt><dd><code>425 Too Early</code>, not a credentials error</dd></div>
+  <div><dt>Brand-new artifacts</dt><dd>Held too: no fail-open</dd></div>
+  <div><dt>Second layer</dt><dd>None in the build tools: SlowShield is it</dd></div>
+</dl>
+
+<section class="sec" id="attacks">
+  <div class="sec-head">
+    <div>
+      <h2>Your build trusts every artifact it resolves.</h2>
+      <p class="lead">A Maven or Gradle build runs plugins and pulls dependencies with the build's full rights. A
+        poisoned artifact, a lookalike group or a hijacked namespace reaches every developer machine and CI runner that
+        resolves it.</p>
+    </div>
+  </div>
+  <ol class="incidents">
+    <li><time datetime="2025-12">Dec 2025</time><div>
+      <p><strong>org.fasterxml.jackson.core:jackson-databind</strong>, the real <code>com.</code> group with
+        <code>org.</code> in its place, backed by a lookalike domain. A Spring Boot auto-configuration in it installed a
+        Cobalt Strike beacon when the application started.</p>
+      <p class="inc-meta"><span class="pill p-held">held: a brand-new artifact</span> taken down within 1.5 h of the
+        report · <a href="https://www.aikido.dev/blog/maven-central-jackson-typosquatting-malware" rel="noopener noreferrer">Aikido</a></p></div></li>
+    <li><time datetime="2025-11">Nov 2025</time><div>
+      <p><strong>org.mvnpm:posthog-node 4.18.1.</strong> The Shai-Hulud 2.0 worm from npm reached Maven Central through
+        mvnpm, which rebuilds npm packages as Maven artifacts automatically. Maven Central purged it on 25 November, the day after the worm started.</p>
+      <p class="inc-meta"><span class="pill p-held">held by the wait</span> purged within 2 days ·
+        <a href="https://socket.dev/blog/shai-hulud-strikes-again-v2" rel="noopener noreferrer">Socket</a></p></div></li>
+  </ol>
+  <p class="inc-note muted">No takeover of a Maven Central publisher has been documented yet. Lookalike groups and
+    attacks carried over from npm have: a brand-new artifact waits 7 days in SlowShield, like a new version.</p>
+</section>
+
+<section class="sec" id="how">
+  <div class="sec-head">
+    <div>
+      <h2>One mirror for dependencies and plugins.</h2>
+      <p class="lead">Builds keep their dependencies and plugins as they are; only where they come from changes.
+        <code>/maven/all/</code> serves Google's groups from Google Maven and everything else from Maven Central, so
+        one Maven mirror covers a whole build, plugins included.</p>
+    </div>
+  </div>
+  <ul class="points points-2">
+    <li><strong>A time the repository sets.</strong> Each file's <code>Last-Modified</code> on the repository, or when
+      SlowShield first saw the version listed, whichever is earlier.</li>
+    <li><strong>Ranges and <code>latest</code> move back.</strong> Newer versions are left out of
+      <code>maven-metadata.xml</code>, and <code>&lt;latest&gt;</code> and <code>&lt;release&gt;</code> are
+      recomputed.</li>
+    <li><strong>A pin that is too new</strong> fails with <code>425 Too Early</code>. Maven and Gradle show only the
+      status line, and a <code>403</code> would read like a credentials problem.</li>
+    <li><strong>No stale cache.</strong> Maven caches a <code>404</code>, not a <code>425</code>, so the first build after
+      the hold ends works without <code>-U</code>.</li>
+    <li><strong>Brand-new artifacts are held too.</strong> Typosquats and dependency confusion are the realistic attack,
+      so Maven doesn't fail open.</li>
+    <li><strong>Every file is checked</strong> against the repository's checksums and the fingerprint SlowShield
+      recorded the first time. Reported versions are refused with <code>451</code>.</li>
+  </ul>
+</section>
+
+<section class="sec" id="setup">
+  <div class="sec-head">
+    <div>
+      <h2>A file in your home directory covers every project.</h2>
+      <p class="lead">Maven and Gradle don't read environment variables for this. Maven takes a mirror in
+        <code>~/.m2/settings.xml</code>, Gradle an init script; sbt and Coursier take the same URL.</p>
+    </div>
+  </div>
+  <!-- @tools java -->
+  <ol class="steps-list">
+    <li>
+      <div><h3><span>1</span>Docker builds</h3><p>Write the mirror into the build container's
+        <code>settings.xml</code>. With an empty argument, the same Dockerfile still builds without SlowShield.</p></div>
+      <div class="side"><div class="code"><pre><code>FROM maven:3.9-eclipse-temurin-21 AS build
+ARG MAVEN_MIRROR=https://slowshield.example.com/maven/all/
+RUN if [ -n "$MAVEN_MIRROR" ]; then mkdir -p /root/.m2 &amp;&amp; printf '%s' \
+      "&lt;settings&gt;&lt;mirrors&gt;&lt;mirror&gt;&lt;id&gt;slowshield&lt;/id&gt;&lt;mirrorOf&gt;*&lt;/mirrorOf&gt;&lt;url&gt;$MAVEN_MIRROR&lt;/url&gt;&lt;/mirror&gt;&lt;/mirrors&gt;&lt;/settings&gt;" \
+      &gt; /root/.m2/settings.xml; fi
+WORKDIR /src
+COPY pom.xml .
+COPY src src
+RUN mvn -B package</code></pre><button class="copy" type="button" data-copy>Copy</button></div></div>
+    </li>
+    <li>
+      <div><h3><span>2</span>Close the way around it</h3><p>Block repo1.maven.org, repo.maven.apache.org, dl.google.com
+        and plugins.gradle.org at the firewall for machines that should only use SlowShield.</p></div>
+      <div class="side"><p class="muted">The Gradle wrapper downloads Gradle itself from services.gradle.org, which
+        SlowShield doesn't serve. Use a Gradle that is already installed where only SlowShield is reachable.</p></div>
+    </li>
+  </ol>
+</section>
+
+<section class="sec" id="faq">
+  <div class="sec-head">
+    <div><h2>Java questions, answered.</h2></div>
+  </div>
+  <div class="faq">
+    <details class="faq-item"><summary>Does it work with Gradle, sbt and Coursier?</summary>
+      <p>Yes. Gradle uses <code>/maven/central/</code>, <code>/maven/google/</code> and
+        <code>/maven/gradle-plugins/</code> through an init script; Maven, sbt and Coursier use
+        <code>/maven/all/</code>. The Java guide has each one.</p></details>
+    <details class="faq-item"><summary>Why <code>425 Too Early</code> instead of <code>403</code>?</summary>
+      <p>Maven and Gradle show an error's status line, never its body. A <code>403</code> reads like wrong credentials;
+        <code>425 Too Early</code> says what is going on. Maven also doesn't cache it, so the build works as soon as the
+        hold ends.</p></details>
+    <details class="faq-item"><summary>Does it replace Nexus or Artifactory?</summary>
+      <p>For keeping releases out until they are trustworthy, yes: one small container, no database server. It doesn't
+        host your own artifacts; keep a private repository for those, and keep it direct with
+        <code>&lt;mirrorOf&gt;*,!their-id&lt;/mirrorOf&gt;</code>.</p></details>
+    <details class="faq-item"><summary>Can I add JitPack or another repository?</summary>
+      <p>Yes. An administrator adds it, and it is served at <code>/maven/&lt;id&gt;/</code> with the same rules.</p></details>
+  </div>
+</section>
+
+<section class="sec" id="more">
+  <div class="next">
+    <a href="/docs/java/">Java guide<span>Maven, Gradle, sbt, Coursier, Docker and the limits</span></a>
+    <a href="/#how">How it works<span>The attack, step by step, with and without SlowShield</span></a>
+    <a href="/#get-started">Get started<span>Run it for your team in three steps</span></a>
+  </div>
+</section>

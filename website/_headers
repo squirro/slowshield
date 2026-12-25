@@ -25,6 +25,25 @@
   Cache-Control: public, max-age=300, must-revalidate
 /changelog/
   Cache-Control: public, max-age=300, must-revalidate
+# The ecosystem pages (build.py LANDING_PAGES).
+/python/
+  Cache-Control: public, max-age=300, must-revalidate
+/javascript/
+  Cache-Control: public, max-age=300, must-revalidate
+/go/
+  Cache-Control: public, max-age=300, must-revalidate
+/java/
+  Cache-Control: public, max-age=300, must-revalidate
+/rust/
+  Cache-Control: public, max-age=300, must-revalidate
+/csharp/
+  Cache-Control: public, max-age=300, must-revalidate
+/php/
+  Cache-Control: public, max-age=300, must-revalidate
+/ruby/
+  Cache-Control: public, max-age=300, must-revalidate
+/containers/
+  Cache-Control: public, max-age=300, must-revalidate
 
 # Static files: one day.
 /assets/*

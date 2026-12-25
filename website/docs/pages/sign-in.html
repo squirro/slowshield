@@ -1,0 +1,100 @@
+<!-- title: Sign-in | description: Let people sign in to SlowShield's UI with your identity provider over OpenID Connect, or with one password: roles from IdP claims, fast-tracks with a second approver, and an activity log. The package proxy never asks for a sign-in. -->
+<h1>Sign-in</h1>
+<p class="lead">SlowShield's UI can let people sign in: with your identity provider (IdP) over OpenID Connect, for a
+  team, or with one password, for a SlowShield you run for yourself. Signing in is what lets people release a held-back
+  version early, and lets Admins see who did what. <strong>The package proxy never asks for a sign-in</strong>, whatever
+  is set here.</p>
+
+<h2 id="default">Without sign-in</h2>
+<p>By default there is no sign-in: the UI is public and read-only. That stays so until you set
+  <code>SLOWSHIELD_AUTH</code>.</p>
+
+<h2 id="roles">Roles</h2>
+<ul>
+  <li><strong>Viewer</strong> reads the UI. Anyone not signed in is a Viewer, and so is anyone signed in that no rule
+    maps (<code>SLOWSHIELD_AUTH_DEFAULT_ROLE</code>).</li>
+  <li><strong>User</strong> can also request a fast-track, and approve someone else's.</li>
+  <li><strong>Admin</strong> can also fast-track at once, revoke a fast-track, open the Users and Activity pages,
+    disable a user, and confirm a shield wall leader.</li>
+</ul>
+<p>The IdP decides roles, from a list-valued claim (groups or roles) or from verified email addresses. SlowShield works
+  them out again at every sign-in and every recheck; the UI can't change them.</p>
+
+<h2 id="oidc">Sign-in with your IdP</h2>
+<p>SlowShield uses only what Keycloak, Okta, Entra ID and Google Workspace all support: Authorization Code with PKCE,
+  as a confidential client. Keycloak is tested end to end; the others are documented but not fully tested.</p>
+<ol>
+  <li><strong>Create the client key</strong> and the certificate to register at the IdP. A key is better than a client
+    secret: nothing reusable is ever sent.
+    <div class="code"><pre><code>slowshield auth client-cert --new ec --key oidc-client.pem &gt; slowshield-oidc.crt</code></pre><button class="copy" type="button" data-copy>Copy</button></div>
+    For Entra ID, use <code>--new rsa</code>. A client secret works too.</li>
+  <li><strong>Register a client at the IdP</strong>, with the redirect URI
+    <code>https://slowshield.example.com/ui/auth/callback</code> and the post-logout redirect URI
+    <code>https://slowshield.example.com/ui/auth/signed-out</code>, and a claim that carries the roles SlowShield
+    maps. Step-by-step for Keycloak, Okta, Entra ID, Google Workspace and Authentik:
+    <a href="https://github.com/squirro/slowshield/blob/main/docs/authentication.md#keycloak-tested" rel="noopener noreferrer">docs/authentication.md</a>.</li>
+  <li><strong>Configure SlowShield</strong>, and mount the key as a secret (<code>OIDC_CLIENT_SECRET_FILE</code> with
+    Compose, <code>auth.oidc.clientKeySecret</code> with Helm):
+    <div class="code"><pre><code>SLOWSHIELD_AUTH=oidc
+SLOWSHIELD_UI_URLS=https://slowshield.example.com
+SLOWSHIELD_OIDC_ISSUER=https://idp.example.com/realms/example
+SLOWSHIELD_OIDC_CLIENT_ID=slowshield
+SLOWSHIELD_OIDC_CLIENT_KEY_FILE=/run/secrets/oidc_client
+SLOWSHIELD_OIDC_ROLES_CLAIM=slowshield_roles
+SLOWSHIELD_OIDC_ADMIN_VALUES=SlowShield Admins
+SLOWSHIELD_OIDC_USER_VALUES=SlowShield Users</code></pre><button class="copy" type="button" data-copy>Copy</button></div></li>
+</ol>
+<p>The UI must be served over HTTPS. SlowShield refuses to start on a configuration that can't work, but the IdP
+  doesn't have to be reachable at start.</p>
+
+<h3 id="sessions">Sessions</h3>
+<p>Sessions live in SlowShield's database and last 12 hours at most. Every 15 minutes, the next page load goes back to
+  the IdP silently: while the IdP session lives, nobody notices and roles are updated; once the IdP has ended it (a
+  sign-out, a disabled account), SlowShield ends its own. While the IdP can't be reached, sessions are kept and the
+  check is tried again a minute later.</p>
+
+<h3 id="who">Who gets in</h3>
+<ul>
+  <li><code>SLOWSHIELD_UI_REQUIRE_LOGIN=true</code> sends anyone not signed in straight to the IdP, with no sign-in
+    page in between.</li>
+  <li><code>SLOWSHIELD_OIDC_REQUIRE_CLAIMS</code> refuses anyone whose claims don't match, e.g.
+    <code>hd=example.com</code> for a Google Workspace domain, or <code>tid=&lt;tenant id&gt;</code> for Entra ID.</li>
+  <li><code>SLOWSHIELD_AUTH_ADMIN_EMAILS</code> and <code>SLOWSHIELD_AUTH_USER_EMAILS</code> map verified addresses
+    or <code>*@domain</code>, for IdPs without groups, and as break-glass if the role mapping breaks.</li>
+</ul>
+
+<h2 id="password">Sign-in with a password</h2>
+<p>For one person running SlowShield on a laptop or a home server. The UI stays public and read-only, and the header
+  gets a Sign in button; signing in makes you an Admin.</p>
+<ol>
+  <li><strong>Make a hash of the password.</strong> SlowShield asks for it twice, without showing it, and prints the
+    line to configure. It never stores the password, only an scrypt hash.
+    <div class="code"><pre><code>docker run --rm -it ghcr.io/squirro/slowshield:{{release}} auth hash-password</code></pre><button class="copy" type="button" data-copy>Copy</button></div></li>
+  <li><strong>Configure SlowShield</strong> with the line it printed (with Helm, the hash comes from a Secret:
+    <code>auth.passwordHashSecret</code>):
+    <div class="code"><pre><code>SLOWSHIELD_AUTH=password
+SLOWSHIELD_AUTH_USERNAME=admin
+SLOWSHIELD_AUTH_PASSWORD_HASH=scrypt:131072:8:1:…:…</code></pre><button class="copy" type="button" data-copy>Copy</button></div></li>
+</ol>
+<p>Use a long, random password. Failed sign-ins are slowed down and capped per address, in a way that nobody can lock
+  you out by failing on purpose.</p>
+
+<h2 id="fast-tracks">Fast-tracks</h2>
+<p>A version held back by its delay can be released early when it's needed sooner, a security fix, say. An Admin
+  fast-tracks it with a message saying why. A User requests one with a message, and a second person approves or rejects
+  it with theirs; nobody approves their own request. Only the delay is lifted: a version with an advisory or a block, or
+  one seen tampered with, can't be fast-tracked, and the blocklist and tamper checks still apply when it is served. On a
+  shield wall, the leader's fast-tracks reach its followers with its policy, after the hour's hold-down.</p>
+
+<h2 id="activity">Users and activity</h2>
+<p>Admins see who signed in, with which role and why (<code>/ui/users</code>), and can disable a user; their sessions
+  end at once. The Activity page (<code>/ui/activity</code>, with a CSV export) records sign-ins, refused sign-ins with
+  the reason, sign-outs, role changes, fast-tracks and what Admins changed.</p>
+
+<h2 id="shieldwall">On a shield wall</h2>
+<p>Each leader and follower has its own users and sessions, so each one configures sign-in itself. Nodes that share a
+  hostname use the same client. A browser signed in on one node is signed in on the next without a prompt, as long as
+  its IdP session lives.</p>
+
+<p>Everything in detail, including several hostnames, every setting and the IdP walkthroughs:
+  <a href="https://github.com/squirro/slowshield/blob/main/docs/authentication.md" rel="noopener noreferrer">docs/authentication.md</a>.</p>

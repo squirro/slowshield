@@ -99,7 +99,10 @@ def test_semver_ordering() -> None:
 
 
 def test_pep440() -> None:
-    assert versions.canonical("pypi", "1.0") == "1.0" and versions.canonical("pypi", "1.0.0.post0") == "1.0.0.post0"
+    assert len({versions.canonical("pypi", v) for v in ("1", "1.0", "1.0.0", "v1.0", " 1.0.0 ")}) == 1
+    assert versions.canonical("pypi", "1.0.0.post0") == versions.canonical("pypi", "1.post0")
+    assert versions.canonical("pypi", "1.0") != versions.canonical("pypi", "1.0.1")
+    assert versions.canonical("pypi", "10") != versions.canonical("pypi", "1")
     assert versions.canonical("pypi", "not a version ") == "not a version"
     assert versions.canonical("npm", "v1.2.3") == "1.2.3" and versions.canonical("npm", "latest ") == "latest"
     assert versions.is_prerelease("pypi", "2.0.0rc1") and versions.is_prerelease("pypi", "1.0.dev1")

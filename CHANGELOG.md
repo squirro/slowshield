@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Security
+- PyPI: a block or advisory for a version now covers every spelling of it. PEP 440 makes `1.0` and `1.0.0` the same
+  version, but an advisory naming one didn't match files named with the other, so those weren't blocked.
+
 ## [0.0.15] - 2026-12-25
 
 0.0.14 was tagged but never published: a release test read the image name after the test setup had cleared it, so

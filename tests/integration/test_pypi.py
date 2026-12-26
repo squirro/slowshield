@@ -146,6 +146,16 @@ note = "trusted"
     assert "2.0.0" in doc["versions"]
 
 
+async def test_a_block_covers_every_spelling_of_its_version(start_app) -> None:
+    """PEP 440: 1.0 and 1.0.0 are the same version, and the advisory and the file name needn't agree on which."""
+    run = await start_app('[[blocks]]\necosystem = "pypi"\npackage = "alpha"\nversion = "1.0"\n')
+    doc = await _index(run, "alpha")
+    assert doc["versions"] == ["1.0.1", "1.1.0"]
+    for f in run.fake.info()["pypi"]["alpha"]["1.0.0"]:
+        r = await run.client.get(f"/pypi{f['path']}")
+        assert r.status_code == 451 and r.json()["error"] == "blocked"
+
+
 async def test_version_specific_exception(start_app) -> None:
     run = await start_app(
         """

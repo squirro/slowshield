@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any
 
+from packaging.utils import canonicalize_version
 from packaging.version import InvalidVersion, Version
 
 from slowshield.ecosystems.composer import version as composer
@@ -84,8 +85,9 @@ def parse_pep440(value: str) -> Version | None:
 def canonical(ecosystem: str, version: str) -> str:
     """Canonical string used for exact version matching (blocklist, exceptions)."""
     if ecosystem == "pypi":
+        # PEP 440: 1.0 and 1.0.0 are the same version, so an advisory for one names files called the other.
         v = parse_pep440(version)
-        return str(v) if v is not None else version.strip()
+        return canonicalize_version(v) if v is not None else version.strip()
     if ecosystem == "maven":
         # Maven treats 1.0, 1.0.0 and 1-ga as the same version, so an advisory for one names all of them.
         return maven.canonical(version)

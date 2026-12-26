@@ -1,8 +1,8 @@
 name: Nightly
 
 # Slower, broader checks: Kubernetes (kind + Helm), the full observability stack, live checks against the
-# real registries (including the Go mirror behaviour publish times rely on), and a GIL vs free-threaded (3.15t)
-# performance comparison.
+# real registries (including the Go mirror behaviour publish times rely on), and two performance comparisons: main
+# against the latest release, and GIL against free-threaded (3.15t).
 on:
   schedule:
     - cron: "17 2 * * *"
@@ -80,6 +80,60 @@ jobs:
           curl -fsSk -H 'Accept: application/vnd.pypi.simple.v1+json' -o /tmp/requests.json https://localhost:18443/pypi/simple/requests/
           grep -q '"name":"requests"' /tmp/requests.json && head -c 300 /tmp/requests.json
           kubectl get pod -l app.kubernetes.io/name=slowshield -o jsonpath='{.items[0].spec.securityContext}'
+
+  perf:
+    name: Performance against the latest release (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read # check out the repository
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Install k6
+        uses: grafana/setup-k6-action@c47136d33d365efbeb9ae7266908b5dcf98cdece # v1.3.0
+
+      - name: Build images and pull the latest release
+        run: |
+          docker buildx build -f containers/slowshield/Dockerfile -t slowshield:nightly --load .
+          docker buildx build -f containers/fakeupstream/Dockerfile -t slowshield-fakeupstream:nightly --load .
+          docker pull ghcr.io/squirro/slowshield:latest
+
+      - name: Compare (main = candidate, latest release = baseline)
+        run: |
+          uv sync --locked
+          uv run python -m perf run --candidate slowshield:nightly --baseline ghcr.io/squirro/slowshield:latest \
+            --fakeupstream slowshield-fakeupstream:nightly --profile quick --rounds 3 --duration 10s \
+            --out perf/results/nightly
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-nightly-${{ matrix.arch }}
+          path: perf/results/
+          if-no-files-found: ignore
+          retention-days: 30
 
   free-threaded:
     name: GIL vs free-threaded performance (${{ matrix.arch }})

@@ -20,3 +20,4 @@ perf/results
 deploy/helm/*/charts
 **/.DS_Store
 .baseline
+rust/target

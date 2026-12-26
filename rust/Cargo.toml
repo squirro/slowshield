@@ -1,0 +1,50 @@
+[package]
+name = "slowshield"
+version = "0.1.0-dev"
+edition = "2024"
+rust-version = "1.95"
+description = "Supply-chain defence proxy: delays new releases, blocks known malware, detects tampering."
+license = "Apache-2.0"
+repository = "https://github.com/squirro/slowshield"
+publish = false
+
+[features]
+# Test-only endpoints under /_test/ (clock, flush). Never enabled in an image.
+test-hooks = []
+
+[dependencies]
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+blake2b_simd = "1"
+bytes = "1.9"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+http-body = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio", "server-graceful"] }
+ipnet = "2"
+pep440_rs = "0.7"
+percent-encoding = "2"
+regex = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "gzip", "zstd", "deflate", "stream"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["raw_value", "preserve_order"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
+toml = "0.9"
+url = "2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "unwind"

@@ -95,6 +95,7 @@ addopts = ["-ra", "--strict-markers", "--import-mode=importlib", "-m", "not e2e 
 markers = [
   "e2e: end-to-end tests against built containers (deselected unless -m e2e)",
   "live: tests that reach the real registries (PyPI, npm, the Go module mirror)",
+  "python_only: reaches into the Python app or covers what 0.1 drops: not run against the Rust binary (tests/rust_app.py)",
 ]
 filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
 

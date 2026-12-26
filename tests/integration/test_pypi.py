@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from fakeupstream import FakeUpstream
 
 from slowshield.ecosystems.pypi.project import HTML_V1, JSON_V1
@@ -57,6 +58,7 @@ async def test_held_versions_header_and_caching_headers(running: Running) -> Non
     assert r2.status_code == 304
 
 
+@pytest.mark.python_only
 async def test_render_revision_changes_the_etag(start_app, monkeypatch) -> None:
     from slowshield.ecosystems.pypi import service
 
@@ -110,6 +112,7 @@ async def test_root_index_and_redirect(running: Running) -> None:
     assert r.status_code == 301 and r.headers["location"] == "/pypi/simple/"
 
 
+@pytest.mark.python_only
 async def test_single_host_root_alias(running: Running) -> None:
     doc = await _index(running, "alpha", prefix="")
     assert doc["versions"] == ["1.0.0", "1.0.1", "1.1.0"]
@@ -295,6 +298,7 @@ async def test_ip_from_trusted_proxy(running: Running) -> None:
     assert ips == [("203.0.113.9",)]
 
 
+@pytest.mark.python_only
 async def test_host_routing(start_app) -> None:
     run = await start_app(
         """

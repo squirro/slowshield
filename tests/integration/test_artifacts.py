@@ -71,12 +71,10 @@ async def test_first_fetch_integrity_mismatch_is_not_permanent(start_app) -> Non
 async def test_legacy_checksum_is_corrected(start_app) -> None:
     run = await start_app(NO_CACHE)
     path = _wheel_path(run)
-    await run.ctx.db.writer.run(
-        lambda c: c.execute(
-            "INSERT INTO artifacts (ecosystem, path, package, version, filename, sha256, upstream_digest, first_seen, "
-            "last_seen) VALUES ('pypi', ?, 'alpha', '1.1.0', 'alpha-1.1.0-py3-none-any.whl', ?, ?, 0, 0)",
-            (path, "f" * 64, LEGACY_DIGEST),
-        )
+    await run.execute(
+        "INSERT INTO artifacts (ecosystem, path, package, version, filename, sha256, upstream_digest, first_seen, "
+        "last_seen) VALUES ('pypi', ?, 'alpha', '1.1.0', 'alpha-1.1.0-py3-none-any.whl', ?, ?, 0, 0)",
+        (path, "f" * 64, LEGACY_DIGEST),
     )
     r = await run.client.get(f"/pypi{path}")
     assert r.status_code == 200
@@ -111,6 +109,7 @@ async def test_cache_hit_survives_upstream_outage(running: Running) -> None:
     assert second.headers["x-slowshield-cache"] == "hit"
 
 
+@pytest.mark.python_only
 async def test_cache_eviction_scrub_and_cleanup(start_app) -> None:
     run = await start_app(f"[cache]\nartifacts_max_gb = {1500 / (1 << 30)}\n")  # one wheel fits
     cache = run.ctx.artifact_cache
@@ -142,6 +141,7 @@ async def test_cache_eviction_scrub_and_cleanup(start_app) -> None:
     assert not list(cache.trash.iterdir())
 
 
+@pytest.mark.python_only
 async def test_cache_cleanup_drops_rows_without_objects(running: Running) -> None:
     path = _wheel_path(running)
     await running.client.get(f"/pypi{path}")
@@ -156,6 +156,7 @@ async def test_cache_cleanup_drops_rows_without_objects(running: Running) -> Non
     assert r.status_code == 200 and r.headers["x-slowshield-cache"] == "miss"
 
 
+@pytest.mark.python_only
 async def test_concurrent_first_fetch_with_different_bytes(start_app) -> None:
     """If another request stored a different digest first, the stream is aborted as tampering."""
     run = await start_app(NO_CACHE)
@@ -202,6 +203,7 @@ async def _failing_send(message):  # type: ignore[no-untyped-def]
         raise ConnectionResetError("client went away")
 
 
+@pytest.mark.python_only
 async def test_disconnect_after_verification_caches_but_does_not_count(start_app) -> None:
     run = await start_app()
     path = _wheel_path(run)
@@ -213,6 +215,7 @@ async def test_disconnect_after_verification_caches_but_does_not_count(start_app
     assert run.rows("SELECT count(*) FROM downloads_hourly") == [(0,)]
 
 
+@pytest.mark.python_only
 async def test_disconnect_mid_stream_discards_partial_download(start_app, monkeypatch) -> None:
     from slowshield import upstream as up
 
@@ -235,6 +238,7 @@ async def test_disconnect_mid_stream_discards_partial_download(start_app, monkey
     assert run.rows("SELECT count(*) FROM artifacts") == [(0,)]
 
 
+@pytest.mark.python_only
 async def test_mid_stream_tamper_aborts_and_withholds_last_chunk(start_app, monkeypatch) -> None:
     from slowshield import upstream as up
 
@@ -261,6 +265,7 @@ async def test_mid_stream_tamper_aborts_and_withholds_last_chunk(start_app, monk
     assert run.rows("SELECT tampered FROM artifacts WHERE path = ?", (path,)) == [(1,)]
 
 
+@pytest.mark.python_only
 async def test_cache_paths_accept_only_sha256_digests(running: Running) -> None:
     """A digest is the only thing that names a cached file, so nothing else can point outside the cache."""
     import pytest

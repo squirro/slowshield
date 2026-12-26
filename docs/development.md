@@ -2,7 +2,7 @@
 
 ```bash
 uv sync                                   # Python 3.15 (uv-managed) + dependencies into .venv
-uv run pytest                             # unit + integration tests, coverage gate 90 %
+uv run pytest -n auto                     # unit + integration tests on every core
 uv run pytest -m e2e tests/e2e            # needs built images and E2E=1 (see tests/e2e)
 uv run ruff check . && uv run ruff format --check . && uv run ty check
 uv run python -m perf micro               # hot-path micro benchmarks

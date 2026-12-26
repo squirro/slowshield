@@ -137,7 +137,7 @@ jobs:
         run: uv sync --locked
 
       - name: Run tests with coverage
-        run: uv run pytest --cov --cov-report=term --cov-report=xml
+        run: uv run pytest -n auto --cov --cov-report=term --cov-report=xml
 
       - name: Upload coverage report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -154,7 +154,7 @@ jobs:
     timeout-minutes: 75
     permissions:
       contents: read # check out the repository (and main for the perf baseline)
-      pull-requests: read # read the pull request's labels (skip-perf)
+      pull-requests: read # read the pull request's labels (perf)
     strategy:
       fail-fast: false
       matrix:
@@ -215,8 +215,8 @@ jobs:
           FAKEUPSTREAM_IMAGE: slowshield-fakeupstream:ci
         run: uv run pytest -m e2e tests/e2e -v
 
-      # The performance comparison runs on every pull request unless it has the skip-perf label or is a release
-      # pull request (branch release-*: version bumps only). The label is read live rather than from the event,
+      # The performance comparison takes about ten minutes, so a pull request asks for it with the perf label; main is
+      # compared with the latest release every night (nightly.yml). The label is read live rather than from the event,
       # so adding it and re-running the job is enough.
       - name: Performance comparison wanted?
         id: perf
@@ -225,17 +225,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
-          HEAD_REF: ${{ github.head_ref }}
         run: |
           set -euo pipefail
-          if [[ "$HEAD_REF" == release-* ]]; then
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::release pull request: no performance comparison or micro benchmarks"
-          elif gh pr view "$PR" --repo "$REPO" --json labels --jq '.labels[].name' | grep -qx skip-perf; then
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::skip-perf label: no performance comparison or micro benchmarks"
-          else
+          labels="$(gh pr view "$PR" --repo "$REPO" --json labels --jq '.labels[].name')"
+          if grep -qx perf <<<"$labels"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::no perf label: no performance comparison or micro benchmarks"
           fi
 
       - name: Install k6

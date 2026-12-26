@@ -44,11 +44,10 @@ The first tagged release has no predecessor: its run *establishes* the baseline 
 holds per scenario: when the baseline image does not serve one yet (the Go, Maven or Cargo scenarios against a release
 from before their support), the scenario is reported without a comparison, and only its error rate is gated. Such a
 baseline also gets `perf/slowshield.toml` without the `[upstreams.*]` sections it would reject.
-In CI, every pull request compares its image against one built from its base branch (`--profile quick`,
+In CI, a pull request with the `perf` label compares its image against one built from its base branch (`--profile quick`,
 3 rounds, informational: the report goes to the job summary and the `perf-<arch>` artifact, and doesn't fail the
-build). It runs by default; the `skip-perf` label skips it and the micro benchmarks, for a change that can't affect
-performance (the label is read when the job runs, so adding it and re-running the job is enough). Release pull
-requests (branches `release-*`, version bumps only) skip it, and the release itself doesn't run it again. The gate (`--gate`, thresholds in `thresholds.toml`) is for running by hand, for example against
+build), and runs the micro benchmarks. The label is read when the job runs, so adding it and re-running the job is
+enough. Every night, main is compared the same way against the latest release (`nightly.yml`). The gate (`--gate`, thresholds in `thresholds.toml`) is for running by hand, for example against
 the current release before tagging a performance-sensitive change:
 `uv run python -m perf run --gate --candidate slowshield:dev --baseline ghcr.io/squirro/slowshield:latest`.
 

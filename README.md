@@ -176,8 +176,8 @@ report a vulnerability.
 Async Python 3.15 on [Granian](https://github.com/emmett-framework/granian) (Rust HTTP server) with
 [pyreqwest](https://github.com/MarkusSintonen/pyreqwest) (Rust reqwest/hyper, HTTP/2 upstream) and
 [msgspec](https://github.com/jcrist/msgspec). npm packuments are filtered without decoding version
-manifests; cached artifacts are sent zero-copy. Every release is load-tested against the previous one on
-the same runner and blocked on regressions — see [perf/README.md](perf/README.md).
+manifests; cached artifacts are sent zero-copy. Every night, main is load-tested against the latest release on
+the same runner — see [perf/README.md](perf/README.md).
 
 ## Development
 
